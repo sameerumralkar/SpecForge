@@ -18,8 +18,9 @@ code and architecture diagrams.
 - import from OpenAPI/AsyncAPI files and project JSON, and export to project JSON;
 - comparing generated output with earlier snapshots;
 - reports across projects: projects, endpoints per project, objects, and fields with the objects they hold,
-  each with totals, sorting, search and CSV download; and a capability map to click down (L1 to L8, endpoints,
-  objects, rules, fields) and up (field, objects, endpoints, capabilities, to L1).
+  each with totals, sorting, search and CSV download;
+- a capability map (its own menu): a radial view down from an L1 capability to L8, endpoints, objects, rules
+  and fields, and a Where used view up from a field to L1.
 
 **New here? Read the [user guide](docs/USER_GUIDE.md):** a task-by-task walk through the app.
 
@@ -404,11 +405,15 @@ API: `GET /api/projects/{id}/export`, `POST /api/projects/import[?name=…]`,
 
 Rows are sorted by project, then name. In the app, each table sorts, filters and downloads as CSV.
 
-Two more tabs walk one project as a map, one column per click. `GET /api/reports/map?projectId=` returns
+## Capability map
+
+**Capability map** (top bar) walks one project's map, in two tabs. `GET /api/reports/map?projectId=` returns
 the capabilities in tree order (each with the endpoints linked to it), the endpoints (the payloads each uses,
 and how, and its rules with the payloads they refer to) and the payloads with their fields.
 
-- **Capability map** goes down: L1 → … → L8 → endpoints → objects and processing rules → fields.
+- **Capability map** is a radial view: the chosen item at the centre, what is linked to it around it. Click
+  one to make it the centre: L1 → … → L8 → endpoints → objects and processing rules → fields, with Back and
+  Back to L1.
 - **Where used** goes up: field → objects → endpoints (directly, or through the objects that hold it) →
   capabilities → up to L1.
 

@@ -8,6 +8,7 @@ import VerticalSplitIcon from '@mui/icons-material/VerticalSplit'
 import TipsAndUpdatesOutlinedIcon from '@mui/icons-material/TipsAndUpdatesOutlined'
 import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined'
 import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined'
+import HubOutlinedIcon from '@mui/icons-material/HubOutlined'
 import { FieldHelpLayer } from './help/FieldHelpLayer'
 import { setFieldHelpOn, useFieldHelpOn } from './help/fieldHelpStore'
 import { useQueryClient } from '@tanstack/react-query'
@@ -120,6 +121,11 @@ export function AppShell() {
               </Menu>
             </>
           )}
+          <Tooltip title="The capability map: from an L1 capability down to fields (radial), and from a field up to L1 (where used)">
+            <Button color="inherit" startIcon={<HubOutlinedIcon />} onClick={() => navigate('/capability-map')} sx={{ textTransform: 'none' }}>
+              Capability map
+            </Button>
+          </Tooltip>
           <Tooltip title="Reports across your projects: projects, endpoints, objects, and fields with their linked objects">
             <Button color="inherit" startIcon={<AssessmentOutlinedIcon />} onClick={() => navigate('/reports')} sx={{ textTransform: 'none' }}>
               Reports

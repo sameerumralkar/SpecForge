@@ -13,6 +13,7 @@ import { FieldInventoryPage } from './pages/FieldInventoryPage'
 import { CapabilitiesPage } from './pages/CapabilitiesPage'
 import { CapabilityImportPage } from './pages/CapabilityImportPage'
 import { ReportsPage } from './pages/ReportsPage'
+import { CapabilityMapPage } from './pages/CapabilityMapPage'
 
 export const routes = [
   {
@@ -22,6 +23,7 @@ export const routes = [
       { index: true, element: <HomePage /> },
       { path: 'guide/:guideId?', element: <GuidePage /> },
       { path: 'reports/:reportId?', element: <ReportsPage /> },
+      { path: 'capability-map/:view?', element: <CapabilityMapPage /> },
       {
         path: 'projects/:projectId',
         element: <ProjectLayout />,

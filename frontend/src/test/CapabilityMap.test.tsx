@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
-import { ReportsPage } from '../pages/ReportsPage'
+import { CapabilityMapPage } from '../pages/CapabilityMapPage'
 import { MapIndex } from '../lib/capabilityMap'
+import { layout, wrap } from '../components/map/CapabilityRadial'
 import { fieldUnder } from '../components/help/FieldHelpLayer'
 import { fieldHelp } from '../lib/help'
 import type { CapabilityMap, Project } from '../api/types'
@@ -35,10 +36,10 @@ const map: CapabilityMap = {
   ],
 }
 
-const page = (tab: 'map' | 'trace') => renderWithProviders(<Routes><Route path="/reports/:reportId?" element={<ReportsPage />} /></Routes>, [
+const page = (view: 'radial' | 'where-used') => renderWithProviders(<Routes><Route path="/capability-map/:view?" element={<CapabilityMapPage />} /></Routes>, [
   [['projects'], [{ id: 'p1', name: 'Shop' }] as Project[]],
   [['reports', 'map', 'p1'], map],
-], `/reports/${tab}?project=p1`)
+], `/capability-map/${view}?project=p1`)
 
 const column = (title: string) => screen.getByRole('region', { name: title })
 const click = async (user: ReturnType<typeof userEvent.setup>, region: string, name: RegExp) =>
@@ -54,40 +55,68 @@ describe('Capability map', () => {
     expect(index.fieldNames().find((f) => f.name === 'id')).toEqual({ name: 'id', payloads: 2, types: ['UUID'] })
   })
 
-  it('goes down from L1 to L8, then to endpoints, objects, rules and fields', async () => {
+  it('opens an L1 capability as a radial and goes down to L8, endpoints, objects and fields, then back to L1', async () => {
     const user = userEvent.setup()
-    page('map')
-    const root = column('L1 · Domain')
-    expect(within(root).getByRole('list', { name: 'Endpoints not mapped to a capability' })).toHaveTextContent('ping')
-    await click(user, 'L1 · Domain', /Commerce/)
-    for (let level = 1; level < 8; level++) {
-      const c = chain[level - 1]
-      expect(within(column(`L${level} ${c.name}`)).getByRole('list', { name: `L${level + 1} · ${levels[level]}` })).toBeInTheDocument()
-      await click(user, `L${level} ${c.name}`, new RegExp(chain[level].name))
+    page('radial')
+    const panel = screen.getByRole('region', { name: 'Radial view' })
+    expect(panel).toHaveTextContent('Choose an L1 capability')
+    expect(screen.getByRole('list', { name: 'Endpoints not mapped to a capability' })).toHaveTextContent('ping')
+
+    await user.click(within(screen.getByRole('list', { name: 'L1 capabilities' })).getByRole('button', { name: /Commerce/ }))
+    const centre = () => within(panel).getByRole('group', { name: /and what is linked to it$/ })
+    expect(centre()).toHaveAccessibleName('L1 Commerce and what is linked to it')
+    // L1 → L8: each level's radial has the next level around it.
+    for (let level = 2; level <= 8; level++) {
+      const next = chain[level - 1]
+      await user.click(within(centre()).getByRole('button', { name: `L${level} ${next.name}` }))
+      expect(centre()).toHaveAccessibleName(`L${level} ${next.name} and what is linked to it`)
     }
-    const l8 = column('L8 Checkout')
-    expect(within(l8).queryByRole('list', { name: /^L9/ })).not.toBeInTheDocument()
-    await click(user, 'L8 Checkout', /createOrder/)
+    // L8 shows its endpoints.
+    expect(within(panel).getByRole('list', { name: 'Endpoints' })).toHaveTextContent('createOrder')
+    await user.click(within(centre()).getByRole('button', { name: 'POST createOrder' }))
+    expect(within(panel).getByRole('list', { name: 'Objects' })).toHaveTextContent('Order')
+    expect(within(panel).getByRole('list', { name: 'Processing rules' })).toHaveTextContent('1. To receipt')
+    expect(within(panel).getByRole('link', { name: /Open in the editor/ })).toHaveAttribute('href', '/projects/p1/endpoints/e1')
 
-    const endpoint = column('createOrder')
-    expect(within(endpoint).getByRole('list', { name: 'Objects' })).toHaveTextContent('request body, response 201')
-    expect(within(endpoint).getByRole('list', { name: 'Processing rules' })).toHaveTextContent('1. To receipt')
-    expect(within(endpoint).getByRole('link', { name: 'Open createOrder in the editor' })).toHaveAttribute('href', '/projects/p1/endpoints/e1')
+    // An object shows its fields; a field holding an object opens that object; a plain field opens nothing.
+    await user.click(within(centre()).getByRole('button', { name: 'structure Order' }))
+    expect(within(panel).getByRole('list', { name: 'Fields' })).toHaveTextContent('id')
+    expect(within(centre()).queryByRole('button', { name: 'UUID id' })).not.toBeInTheDocument()
+    await user.click(within(centre()).getByRole('button', { name: 'object total' }))
+    expect(centre()).toHaveAccessibleName('object Money and what is linked to it')
+    expect(screen.getByRole('navigation', { name: 'Where you are' })).toHaveTextContent('L1 Commerce')
 
-    await click(user, 'createOrder', /Order/)
-    await click(user, 'Order', /total/)
-    expect(within(column('Money')).getByRole('list', { name: 'Fields (2)' })).toHaveTextContent('currency')
+    // Back one level, then all the way back to L1.
+    await user.click(within(panel).getByRole('button', { name: 'Back' }))
+    expect(centre()).toHaveAccessibleName('structure Order and what is linked to it')
+    await user.click(within(panel).getByRole('button', { name: 'Back to L1' }))
+    expect(centre()).toHaveAccessibleName('L1 Commerce and what is linked to it')
+    expect(within(panel).getByRole('button', { name: 'Back to L1' })).toBeDisabled()
 
-    // Clicking a rule replaces everything to its right.
-    await click(user, 'createOrder', /^1\. To receipt/)
-    expect(screen.queryByRole('region', { name: 'Money' })).not.toBeInTheDocument()
-    expect(within(column('1. To receipt')).getByText('when total.value > 0')).toBeInTheDocument()
-    expect(screen.getByRole('navigation', { name: 'Where you are' })).toHaveTextContent('Commerce')
+    // The trail jumps to any level; a rule opens the objects it uses; keys work too.
+    await user.click(within(centre()).getByRole('button', { name: 'L2 Ordering' }))
+    await user.click(within(screen.getByRole('navigation', { name: 'Where you are' })).getByRole('button', { name: 'L1 Commerce' }))
+    expect(centre()).toHaveAccessibleName('L1 Commerce and what is linked to it')
+    within(centre()).getByRole('button', { name: 'L2 Ordering' }).focus()
+    await user.keyboard('{Enter}')
+    expect(centre()).toHaveAccessibleName('L2 Ordering and what is linked to it')
+  })
+
+  it('places items in rings and wraps long names', () => {
+    expect(layout(3)).toHaveLength(3)
+    expect(Math.round(Math.hypot(layout(3)[0].x, layout(3)[0].y))).toBe(215)
+    const twelve = layout(12)
+    expect(new Set(twelve.map((s: { ring: number }) => s.ring))).toEqual(new Set([0]))
+    const many = layout(60)
+    expect(many).toHaveLength(60)
+    expect(new Set(many.map((s: { ring: number }) => s.ring)).size).toBeGreaterThan(1)
+    expect(wrap('Merchant QR payments', 16, 3)).toEqual(['Merchant QR', 'payments'])
+    expect(wrap('CreateQrCodeRequest', 16, 3)).toEqual(['CreateQrCode', 'Request'])
   })
 
   it('goes up from a field to the objects, endpoints and capabilities, to L1', async () => {
     const user = userEvent.setup()
-    page('trace')
+    page('where-used')
     await user.type(screen.getByLabelText('Filter the first column'), 'curr')
     expect(within(column('Fields')).getAllByRole('button')).toHaveLength(1)
     await click(user, 'Fields', /currency/)
@@ -103,14 +132,29 @@ describe('Capability map', () => {
     expect(within(column('L1 Commerce')).getByText(/the top of the map/)).toBeInTheDocument()
   })
 
+  it('opens on the first project with capabilities, and has its own tabs', async () => {
+    const user = userEvent.setup()
+    const summary = { totals: {}, projects: [{ id: 'p0', name: 'Empty', capabilities: 0 }, { id: 'p1', name: 'Shop', capabilities: 8 }] }
+    renderWithProviders(<Routes><Route path="/capability-map/:view?" element={<CapabilityMapPage />} /></Routes>, [
+      [['projects'], [{ id: 'p0', name: 'Empty' }, { id: 'p1', name: 'Shop' }] as Project[]],
+      [['reports', 'projects', 'all'], summary],
+      [['reports', 'map', 'p1'], map],
+    ], '/capability-map')
+    expect(screen.getByRole('combobox', { name: 'Project on the map' })).toHaveTextContent('Shop')
+    expect(screen.getByRole('tab', { name: 'Capability map' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(screen.getByRole('list', { name: 'L1 capabilities' })).getByRole('button', { name: /Commerce/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Where used' }))
+    expect(screen.getByRole('region', { name: 'Fields' })).toBeInTheDocument()
+  })
+
   it('has a tip for every field', () => {
-    page('map')
+    page('radial')
     const labels = new Set<string>()
     document.querySelectorAll('.MuiFormControl-root').forEach((c) => {
       const found = fieldUnder(c.querySelector('input, [role="combobox"]') ?? c)
       if (found) labels.add(found.label)
     })
-    expect(labels).toEqual(new Set(['Projects in the report', 'Filter the first column']))
+    expect(labels).toEqual(new Set(['Project on the map', 'Find an L1 capability']))
     expect([...labels].filter((l) => !fieldHelp(l))).toEqual([])
   })
 })

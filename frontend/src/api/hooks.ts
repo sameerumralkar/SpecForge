@@ -20,8 +20,8 @@ export const keys = {
 }
 
 /** A report; refetched whenever it is opened, so it shows the saved projects as they are now. */
-export const useReport = <R extends ReportId>(report: R, projectId?: string) =>
-  useQuery({ queryKey: ['reports', report, projectId ?? 'all'], queryFn: () => api.report(report, projectId), staleTime: 0 })
+export const useReport = <R extends ReportId>(report: R, projectId?: string, enabled = true) =>
+  useQuery({ queryKey: ['reports', report, projectId ?? 'all'], queryFn: () => api.report(report, projectId), staleTime: 0, enabled })
 
 /** The capability map of one project, for walking it down (capability → fields) and up (field → capability). */
 export const useCapabilityMap = (projectId: string | undefined) =>

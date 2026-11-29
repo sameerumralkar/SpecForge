@@ -1,28 +1,23 @@
 import { useState, type ReactNode } from 'react'
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
-  Alert, Box, Chip, CircularProgress, FormControlLabel, Link, MenuItem, Stack, Switch, Tab, Tabs, TextField, ToggleButton, ToggleButtonGroup,
+  Box, Chip, CircularProgress, FormControlLabel, Link, MenuItem, Stack, Switch, Tab, Tabs, TextField, ToggleButton, ToggleButtonGroup,
   Tooltip, Typography,
 } from '@mui/material'
 import { ScreenHelp } from '../components/help/ScreenHelp'
 import { ErrorSummary } from '../components/ErrorSummary'
 import { ReportTable, StatTiles, type Column } from '../components/reports/ReportTable'
-import { useCapabilityMap, useProjects, useReport } from '../api/hooks'
-import { CapabilityExplorer } from '../components/reports/CapabilityExplorer'
+import { useProjects, useReport } from '../api/hooks'
 import type {
   EndpointReportRow, FieldReportRow, LinkedObjectCount, ObjectReportRow, ProjectEndpointCount, ProjectReportRow, ReportId,
 } from '../api/types'
 import { mono } from '../theme'
 
-type ReportTab = ReportId | 'map' | 'trace'
-
-export const REPORTS: { id: ReportTab; label: string; description: string }[] = [
+export const REPORTS: { id: ReportId; label: string; description: string }[] = [
   { id: 'projects', label: 'Projects', description: 'How many projects there are, with each one\'s settings and what it holds.' },
   { id: 'endpoints', label: 'Endpoints per project', description: 'How many endpoints each project has, then every endpoint with its details.' },
   { id: 'objects', label: 'Objects', description: 'How many objects (and structures) there are, with their fields, the objects they hold and where each is used.' },
   { id: 'fields', label: 'Fields and linked objects', description: 'Every payload field, and the object it holds if it holds one, with a count of fields per object.' },
-  { id: 'map', label: 'Capability map', description: 'Click down from an L1 capability, level by level to L8, then to its endpoints, their objects and processing rules, and the objects\' fields.' },
-  { id: 'trace', label: 'Where used', description: 'Click up from a field to the objects it is in, the endpoints that use them, and the capabilities above them, up to L1.' },
 ]
 
 const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
@@ -94,9 +89,6 @@ export function ReportsPage() {
         {report.id === 'endpoints' && <EndpointsReportView projectId={projectId} file={file} />}
         {report.id === 'objects' && <ObjectsReportView projectId={projectId} file={file} />}
         {report.id === 'fields' && <FieldsReportView projectId={projectId} file={file} />}
-        {(report.id === 'map' || report.id === 'trace') && (
-          <MapView projectId={projectId ?? projects.data?.[0]?.id} chosen={!!projectId} direction={report.id === 'map' ? 'down' : 'up'} />
-        )}
       </Box>
     </Box>
   )
@@ -326,29 +318,6 @@ function FieldsReportView({ projectId, file }: ViewProps) {
       <ReportTable title="Field details" columns={fieldColumns} rows={rows} rowKey={(r) => `${r.payloadId}:${r.position}`} fileName={file(onlyLinked ? 'fields-with-linked-objects' : 'fields')}
         empty="No fields yet."
         toolbar={<FormControlLabel control={<Switch checked={onlyLinked} onChange={(e) => setOnlyLinked(e.target.checked)} />} label="Only fields with a linked object" />} />
-    </>
-  )
-}
-
-// ---- 5. and 6. The capability map, down and up ----
-
-function MapView({ projectId, chosen, direction }: { projectId?: string; chosen: boolean; direction: 'down' | 'up' }) {
-  const { data, error } = useCapabilityMap(projectId)
-  if (!projectId) return <Typography color="text.secondary">No projects yet.</Typography>
-  if (!data) return <Loading error={error} />
-  return (
-    <>
-      {!chosen && (
-        <Alert severity="info" sx={{ mb: 2 }}>
-          The map shows one project at a time: this is <b>{data.projectName}</b>. Choose another in <b>Projects in the report</b>.
-        </Alert>
-      )}
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-        {direction === 'down'
-          ? 'Click a capability to open the level below it, then an endpoint to see its objects and processing rules, then an object to see its fields. A field that holds an object opens that object.'
-          : 'Click a field to see the objects it is used in, an object to see the endpoints that use it (directly, or through the objects that hold it), an endpoint to see its capabilities, and a capability to go up a level, to L1.'}
-      </Typography>
-      <CapabilityExplorer map={data} direction={direction} />
     </>
   )
 }

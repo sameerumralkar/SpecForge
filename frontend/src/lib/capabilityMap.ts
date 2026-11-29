@@ -43,6 +43,27 @@ const fieldType = (f: MapField, payloads: Map<string, MapPayload>) => {
 }
 const role = (p: MapPayload) => (p.role === 'OBJECT' ? 'object' : 'structure')
 
+export type RadialKind = 'capability' | 'endpoint' | 'object' | 'structure' | 'rule' | 'field'
+
+/** One node of the radial view: the centre, or one of the items around it. */
+export interface RadialNode {
+  key: string
+  label: string
+  sub?: string
+  kind: RadialKind
+  /** A short tag, e.g. "L3", "POST", "object", "STRING". */
+  badge?: string
+  /** What clicking makes the new centre; leave out for an item that opens nothing. */
+  node?: MapNode
+}
+
+export interface Radial {
+  centre: RadialNode & { editor?: string; detail?: string }
+  around: RadialNode[]
+  /** What to say when nothing is around the centre. */
+  empty: string
+}
+
 /** Lookups over one project's map, and the columns each place opens, going down or up. */
 export class MapIndex {
   readonly capabilities = new Map<string, MapCapability>()
@@ -154,6 +175,107 @@ export class MapIndex {
       }
     }
     return [...found.values()].sort((a, b) => Number(b.direct) - Number(a.direct) || a.endpoint.name.localeCompare(b.endpoint.name))
+  }
+
+  // ---- The radial view ----
+
+  /** The L1 capabilities, to start the radial view from. */
+  topLevel(): MapCapability[] {
+    return this.childrenOf(null)
+  }
+
+  /** The endpoints no capability is linked to. */
+  unmapped(): MapEndpoint[] {
+    const mapped = new Set(this.map.capabilities.flatMap((c) => c.endpointIds))
+    return this.map.endpoints.filter((e) => !mapped.has(e.id))
+  }
+
+  /**
+   * A node at the centre and what is linked to it: a capability's capabilities one level down (and the
+   * endpoints linked to it); an endpoint's objects and processing rules; a rule's objects; an object's fields.
+   * {@code null} when the node is no longer on the map.
+   */
+  radial(node: MapNode): Radial | null {
+    const p = this.map.projectId
+    switch (node.kind) {
+      case 'capability': {
+        const c = this.capabilities.get(node.id)
+        if (!c) return null
+        const apis = this.inventory(c.id).size
+        const kids = this.childrenOf(c.id)
+        const linked = c.endpointIds.map((id) => this.endpoints.get(id)).filter((e): e is MapEndpoint => !!e)
+        return {
+          centre: { key: c.id, label: c.name, kind: 'capability', badge: `L${c.level}`, sub: this.levelName(c.level),
+            detail: [c.code, `${apis} API${apis === 1 ? '' : 's'} at this level and below`].filter(Boolean).join(' · '), editor: `/projects/${p}/capabilities` },
+          around: [...kids.map((k) => this.radialCapability(k)), ...linked.map((e) => this.radialEndpoint(e))],
+          empty: c.level < 8 ? `No L${c.level + 1} capabilities or endpoints are linked to it yet.` : 'No endpoints are linked to it yet.',
+        }
+      }
+      case 'endpoint': {
+        const e = this.endpoints.get(node.id)
+        if (!e) return null
+        const byPayload = new Map<string, string[]>()
+        e.uses.forEach((u) => byPayload.set(u.payloadId, [...(byPayload.get(u.payloadId) ?? []), u.how]))
+        const objects = [...byPayload].flatMap(([id, how]) => {
+          const pl = this.payloads.get(id)
+          return pl ? [{ ...this.radialPayload(pl), sub: how.join(', ') }] : []
+        })
+        const rules: RadialNode[] = e.rules.map((r) => ({
+          key: r.id, label: `${r.position}. ${r.name}`, sub: r.typeLabel, kind: 'rule', badge: 'rule', node: { kind: 'rule', id: r.id, endpointId: e.id },
+        }))
+        return {
+          centre: { key: e.id, label: e.name, kind: 'endpoint', badge: e.kind === 'REST' ? e.method ?? 'REST' : e.operation ?? 'ASYNC', sub: route(e),
+            detail: [e.summary, `${objects.length} object${objects.length === 1 ? '' : 's'}, ${rules.length} processing rule${rules.length === 1 ? '' : 's'}`].filter(Boolean).join(' · '),
+            editor: `/projects/${p}/endpoints/${e.id}` },
+          around: [...objects, ...rules],
+          empty: 'This endpoint uses no objects and has no processing rules.',
+        }
+      }
+      case 'rule': {
+        const e = this.endpoints.get(node.endpointId)
+        const r = e?.rules.find((x) => x.id === node.id)
+        if (!e || !r) return null
+        return {
+          centre: { key: r.id, label: `${r.position}. ${r.name}`, kind: 'rule', badge: 'rule', sub: r.typeLabel,
+            detail: [`step ${r.position} of ${e.name}`, r.condition ? `when ${r.condition}` : 'always runs', `${r.errorCodes} error code${r.errorCodes === 1 ? '' : 's'}`].join(' · '),
+            editor: `/projects/${p}/endpoints/${e.id}/rules` },
+          around: r.payloadIds.flatMap((id) => { const pl = this.payloads.get(id); return pl ? [this.radialPayload(pl)] : [] }),
+          empty: 'This step refers to no object.',
+        }
+      }
+      case 'payload': {
+        const pl = this.payloads.get(node.id)
+        if (!pl) return null
+        return {
+          centre: { key: pl.id, label: pl.name, kind: pl.role === 'OBJECT' ? 'object' : 'structure', badge: role(pl),
+            sub: `${pl.fields.length} field${pl.fields.length === 1 ? '' : 's'}`, detail: pl.description ?? undefined, editor: `/projects/${p}/payloads/${pl.id}` },
+          around: pl.fields.map((f) => {
+            const ref = f.refPayloadId ? this.payloads.get(f.refPayloadId) : undefined
+            return {
+              key: f.name, label: f.name, kind: 'field' as const, sub: fieldType(f, this.payloads),
+              badge: f.type === 'ARRAY' ? 'list' : f.type === 'OBJECT' ? 'object' : f.type,
+              node: ref ? { kind: 'payload', id: ref.id } as MapNode : undefined,
+            }
+          }),
+          empty: 'This object has no fields yet.',
+        }
+      }
+      case 'field':
+        return null
+    }
+  }
+
+  private radialCapability(c: MapCapability): RadialNode {
+    const apis = this.inventory(c.id).size
+    return { key: c.id, label: c.name, kind: 'capability', badge: `L${c.level}`, sub: `${apis} API${apis === 1 ? '' : 's'}`, node: { kind: 'capability', id: c.id } }
+  }
+
+  private radialEndpoint(e: MapEndpoint): RadialNode {
+    return { key: e.id, label: e.name, kind: 'endpoint', badge: e.kind === 'REST' ? e.method ?? 'REST' : e.operation ?? 'ASYNC', sub: route(e), node: { kind: 'endpoint', id: e.id } }
+  }
+
+  private radialPayload(pl: MapPayload): RadialNode {
+    return { key: pl.id, label: pl.name, kind: pl.role === 'OBJECT' ? 'object' : 'structure', badge: role(pl), node: { kind: 'payload', id: pl.id } }
   }
 
   // ---- Columns ----

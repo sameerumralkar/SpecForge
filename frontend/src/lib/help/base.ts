@@ -25,8 +25,6 @@ export const BASE_HELP: HelpBundle = {
           '2. Endpoints per project: a count per project (REST, async, with rules, mapped to a capability), then every endpoint with its route, bodies, responses, rules, security and capabilities.',
           '3. Objects: the payloads in the object inventory (or the structures, or both) with their fields, the objects they hold, and everything that uses them.',
           '4. Fields and linked objects: every payload field with the object it holds, if any, and a count of the fields holding each object.',
-          '5. Capability map: click down from an L1 capability, level by level, to the endpoints linked to it, then an endpoint\'s objects and processing rules, then an object\'s fields.',
-          '6. Where used: click up from a field to the objects it is in, the endpoints that use them (directly or through an object that holds them), and the capabilities above, up to L1.',
         ] },
         { heading: 'What you can do', items: [
           'Projects in the report: cover every project, or just one.',
@@ -34,7 +32,6 @@ export const BASE_HELP: HelpBundle = {
           'Find in the table: show only the rows that mention these words.',
           'CSV: download the rows shown (filtered and sorted, every page) for Excel.',
           'Click a project, endpoint or payload name to open it in the editor.',
-          'On the map: each click opens the next column; click an earlier column, or the trail above, to go back. The arrow at the top of a column opens that item in the editor.',
         ] },
       ],
       tips: [
@@ -42,6 +39,28 @@ export const BASE_HELP: HelpBundle = {
         'Hover over a list ending in "+N more" to see all of it.',
       ],
       guide: '§ 15 Reports',
+    },
+    'capability-map': {
+      title: 'Capability map',
+      summary: 'One project\'s capabilities, endpoints, objects and fields, linked, to click through both ways: down from an L1 capability to fields, and up from a field to L1.',
+      sections: [
+        { heading: 'Capability map (top down)', items: [
+          'Pick an L1 capability on the left: it sits at the centre of a radial, with the L2 capabilities linked to it around it.',
+          'Click an item around the centre to make it the centre: the next level of capabilities, down to L8, and the endpoints linked to a capability.',
+          'An endpoint shows its objects (and how it uses each) and its processing rules; an object shows its fields. A field that holds an object opens that object; a rule shows the objects it uses.',
+          'Back steps out one level; Back to L1 returns to the L1 capability from any level; the trail above the radial jumps to any level. Open in the editor opens the item at the centre.',
+        ] },
+        { heading: 'Where used (bottom up)', items: [
+          'Click a field to see the objects it is in, an object to see the endpoints that use it (directly, or through an object that holds it) and the objects that hold it.',
+          'Click an endpoint to see the capabilities it is linked to, then a capability to go up a level, to L1.',
+          'Each click opens a column to the right; click an earlier column, or the trail above, to go back.',
+        ] },
+      ],
+      tips: [
+        'Filled circles can be clicked; outlined ones are plain fields, the end of the line.',
+        'Endpoints not linked to any capability are listed under the L1 capabilities, so you can still open them.',
+      ],
+      guide: '§ 16 Capability map',
     },
     overview: {
       title: 'Overview & settings',
@@ -375,7 +394,9 @@ export const BASE_HELP: HelpBundle = {
     'projects in the report': 'Which projects the report covers: all of them, or one.',
     'endpoint kind': 'Show every endpoint, only REST endpoints, or only async (messaging) endpoints.',
     'payloads to show': 'Objects: the payloads in the object inventory. Structures: requests, responses and messages. All: both.',
-    'filter the first column': 'Show only the items of the first column that mention these words: capabilities on the map, field names in Where used.',
+    'project on the map': 'The project whose capabilities, endpoints, objects and fields the map shows.',
+    'find an l1 capability': 'Show only the L1 capabilities (and unmapped endpoints) whose name or code contains these words.',
+    'filter the first column': 'Show only the field names that contain these words.',
     'only fields with a linked object': 'On: show only fields that hold an object (an OBJECT field, or a list of objects). Off: every field.',
     'find in the guide': 'Show only the sections of the guide that mention these words.',
     'find an imported capability': 'Filter the import by name or code.',
