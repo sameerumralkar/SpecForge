@@ -1,50 +1,13 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { Link as RouterLink } from 'react-router'
-import {
-  Box, Breadcrumbs, Button, Card, Chip, InputAdornment, Link, List, ListItemButton, ListItemText, ListSubheader, Stack, TextField, Tooltip,
-  Typography,
-} from '@mui/material'
+import { Box, Breadcrumbs, Button, Card, Chip, Link, Stack, Tooltip, Typography } from '@mui/material'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import FirstPageIcon from '@mui/icons-material/FirstPage'
 import OpenInNewIcon from '@mui/icons-material/OpenInNew'
-import SearchIcon from '@mui/icons-material/Search'
-import AccountTreeIcon from '@mui/icons-material/AccountTreeOutlined'
-import ApiIcon from '@mui/icons-material/ApiOutlined'
-import DataObjectIcon from '@mui/icons-material/DataObjectOutlined'
-import ArticleIcon from '@mui/icons-material/ArticleOutlined'
-import RuleIcon from '@mui/icons-material/RuleOutlined'
-import TextFieldsIcon from '@mui/icons-material/TextFieldsOutlined'
 import type { CapabilityMap } from '../../api/types'
-import { MapIndex, nodeKey, sameNode, type MapNode, type Radial, type RadialKind, type RadialNode } from '../../lib/capabilityMap'
-
-// Capabilities go from deep indigo (L1) to blue and cyan (L8); each other kind has its own colour.
-const LEVEL_COLOURS = ['#3730a3', '#4338ca', '#4f46e5', '#2563eb', '#1d4ed8', '#0369a1', '#0284c7', '#0e7490']
-const KIND_COLOURS: Record<Exclude<RadialKind, 'capability'>, string> = {
-  endpoint: '#059669', object: '#9333ea', structure: '#475569', rule: '#ea580c', field: '#db2777',
-}
-const KIND_ICONS: Record<RadialKind, typeof AccountTreeIcon> = {
-  capability: AccountTreeIcon, endpoint: ApiIcon, object: DataObjectIcon, structure: ArticleIcon, rule: RuleIcon, field: TextFieldsIcon,
-}
-export const LEGEND: { label: string; colour: string; kind: RadialKind }[] = [
-  { label: 'Capability (L1 → L8)', colour: LEVEL_COLOURS[2], kind: 'capability' },
-  { label: 'Endpoint', colour: KIND_COLOURS.endpoint, kind: 'endpoint' },
-  { label: 'Object', colour: KIND_COLOURS.object, kind: 'object' },
-  { label: 'Structure', colour: KIND_COLOURS.structure, kind: 'structure' },
-  { label: 'Processing rule', colour: KIND_COLOURS.rule, kind: 'rule' },
-  { label: 'Field', colour: KIND_COLOURS.field, kind: 'field' },
-]
-
-export function colourOf(n: Pick<RadialNode, 'kind' | 'badge'>): string {
-  if (n.kind === 'capability') return LEVEL_COLOURS[(Number(n.badge?.slice(1)) || 1) - 1] ?? LEVEL_COLOURS[0]
-  return KIND_COLOURS[n.kind]
-}
-
-/** A colour mixed with white: {@code amount} 0 keeps it, 1 is white. */
-export function tint(hex: string, amount: number): string {
-  const n = parseInt(hex.slice(1), 16)
-  const mix = (c: number) => Math.round(c + (255 - c) * amount)
-  return `#${[(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => mix(c).toString(16).padStart(2, '0')).join('')}`
-}
+import { MapIndex, nodeKey, type MapNode, type Radial, type RadialKind, type RadialNode } from '../../lib/capabilityMap'
+import { KIND_COLOURS, KIND_ICONS, LEGEND, colourOf, tint } from './visuals'
+import { CapabilityTree } from './CapabilityTree'
 
 const gradientId = (hex: string) => `radial-grad-${hex.slice(1)}`
 
@@ -122,9 +85,8 @@ const activate = (go: () => void) => (e: KeyboardEvent) => {
 export function CapabilityRadial({ map }: { map: CapabilityMap }) {
   const index = useMemo(() => new MapIndex(map), [map])
   const [path, setPath] = useState<MapNode[]>([])
-  const [filter, setFilter] = useState('')
 
-  useEffect(() => { setPath([]); setFilter('') }, [map.projectId])
+  useEffect(() => { setPath([]) }, [map.projectId])
 
   // The trail of centres, ending where a node has gone from the map.
   const trail: { node: MapNode; radial: Radial }[] = []
@@ -134,9 +96,6 @@ export function CapabilityRadial({ map }: { map: CapabilityMap }) {
     trail.push({ node, radial })
   }
   const current = trail[trail.length - 1]
-  const q = filter.trim().toLowerCase()
-  const l1 = index.topLevel().filter((c) => !q || `${c.name} ${c.code ?? ''}`.toLowerCase().includes(q))
-  const unmapped = index.unmapped().filter((e) => !q || e.name.toLowerCase().includes(q))
 
   const open = (node: MapNode) => setPath((p) => [...p.slice(0, trail.length), node])
   const back = () => setPath(trail.slice(0, -1).map((t) => t.node))
@@ -145,52 +104,16 @@ export function CapabilityRadial({ map }: { map: CapabilityMap }) {
 
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: '290px minmax(0, 1fr)', gap: 2, alignItems: 'start' }}>
-      <Card variant="outlined" sx={{ position: 'sticky', top: 0, maxHeight: 'calc(100vh - 240px)', display: 'flex', flexDirection: 'column' }}>
-        <Box sx={{ p: 1.5, borderBottom: 1, borderColor: 'divider' }}>
-          <TextField size="small" fullWidth placeholder="Find an L1 capability" value={filter} onChange={(e) => setFilter(e.target.value)}
-            slotProps={{ htmlInput: { 'aria-label': 'Find an L1 capability' }, input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
-        </Box>
-        <Box sx={{ overflow: 'auto' }}>
-          <List dense disablePadding aria-label="L1 capabilities"
-            subheader={<ListSubheader sx={{ bgcolor: 'grey.50', lineHeight: '32px', fontSize: 12, textTransform: 'uppercase' }}>L1 · {index.levelName(1)}</ListSubheader>}>
-            {l1.length === 0 && (
-              <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 1 }}>
-                {q ? 'Nothing matches.' : 'No capabilities yet: build the map on the Capabilities page.'}
-              </Typography>
-            )}
-            {l1.map((c) => {
-              const apis = index.inventory(c.id).size
-              const selected = sameNode(trail[0]?.node, { kind: 'capability', id: c.id })
-              return (
-                <ListItemButton key={c.id} selected={selected} aria-current={selected ? 'true' : undefined} onClick={() => setPath([{ kind: 'capability', id: c.id }])}>
-                  <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: LEVEL_COLOURS[0], mr: 1.5, flexShrink: 0 }} />
-                  <ListItemText primary={c.name} secondary={[c.code, `${apis} API${apis === 1 ? '' : 's'}`, `${index.childrenOf(c.id).length} at L2`].filter(Boolean).join(' · ')}
-                    slotProps={{ primary: { variant: 'body2', sx: { fontWeight: 500 } }, secondary: { variant: 'caption' } }} />
-                </ListItemButton>
-              )
-            })}
-          </List>
-          {unmapped.length > 0 && (
-            <List dense disablePadding aria-label="Endpoints not mapped to a capability"
-              subheader={<ListSubheader sx={{ bgcolor: 'grey.50', lineHeight: '32px', fontSize: 12, textTransform: 'uppercase' }}>Endpoints not mapped</ListSubheader>}>
-              {unmapped.map((e) => (
-                <ListItemButton key={e.id} selected={sameNode(trail[0]?.node, { kind: 'endpoint', id: e.id })} onClick={() => setPath([{ kind: 'endpoint', id: e.id }])}>
-                  <ListItemText primary={e.name} secondary={e.kind === 'REST' ? `${e.method} ${e.path}` : `${e.operation} ${e.channel}`}
-                    slotProps={{ primary: { variant: 'body2' }, secondary: { variant: 'caption' } }} />
-                </ListItemButton>
-              ))}
-            </List>
-          )}
-        </Box>
-      </Card>
+      <CapabilityTree index={index} path={trail.map((t) => t.node)} onSelect={setPath} />
 
       <Card variant="outlined" sx={{ p: 2, minHeight: 520 }} role="region" aria-label="Radial view">
         {!current ? (
           <Stack sx={{ alignItems: 'center', justifyContent: 'center', minHeight: 480, color: 'text.secondary', textAlign: 'center' }} spacing={1}>
-            <Typography variant="h6">Choose an L1 capability</Typography>
+            <Typography variant="h6">Choose a capability</Typography>
             <Typography variant="body2" sx={{ maxWidth: 440 }}>
-              It opens here at the centre of a radial, with the L2 capabilities linked to it around it. Click one to make it the centre,
-              and keep going to L8, then to its endpoints, their objects and processing rules, and the objects' fields.
+              Pick an L1 capability in the tree, or find a capability at any level with the search. It opens here at the centre of a radial,
+              with what is linked to it around it. Click one to make it the centre, and keep going to L8, then to its endpoints, their objects
+              and processing rules, and the objects' fields.
             </Typography>
           </Stack>
         ) : (

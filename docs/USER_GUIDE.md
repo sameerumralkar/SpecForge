@@ -460,21 +460,28 @@ first project that has capabilities. **Open in the editor** (or the arrow at the
 item you are on.
 
 - **Capability map** (top down) is a radial view:
-  1. Pick an **L1 capability** on the left. It opens in the panel on the right, at the centre of a radial,
-     with the L2 capabilities linked to it around it.
-  2. Click an L2 capability to make it the centre, with its L3 capabilities around it. Keep going down to L8.
-     A capability's endpoints appear around it too; at L8 those are all there is.
-  3. Click an **endpoint**: its **objects** (with how it uses each: request body, response 201, message, or a
+  1. The **tree** on the left starts folded into the L1 capabilities. A **+** means an item has children (the
+     number beside it says how many): click it to load them into the tree. Opened all the way, the tree goes
+     L1 → … → L8 → endpoints → objects and processing rules → fields. **Collapse all** folds it back into the
+     L1 capabilities.
+  2. **Select** any item in the tree, at any depth, and its radial opens in the panel on the right: the item
+     at the centre, with what is linked to it around it. **Find a capability** finds a capability at any
+     level (L1 to L8) by name, code or path, and opens it in the tree and the radial.
+  3. In the radial, click an L2 capability to make it the centre, with its L3 capabilities around it. Keep
+     going down to L8. A capability's endpoints appear around it too; at L8 those are all there is. The tree
+     opens to follow you.
+  4. Click an **endpoint**: its **objects** (with how it uses each: request body, response 201, message, or a
      rule) and its **processing rules** are around it.
-  4. Click an **object** to see all its **fields**. A field that holds another object opens that object. A
-     processing rule opens the objects it uses.
-  5. **Back** steps out one level; **Back to L1** returns to the L1 capability from any level, fields
+  5. Click an **object** to see all its **fields**. A field that holds another object opens that object. A
+     processing rule opens the objects it uses. A plain field, selected in the tree, shows every object it is
+     used in.
+  6. **Back** steps out one level; **Back to L1** returns to the L1 capability from any level, fields
      included. The trail above the radial jumps to any level in between.
 
-  Filled circles can be clicked; outlined ones (plain fields) are the end of the line. The same items are
-  listed under the radial with their full names. Colours show the kind: capabilities in blues and greens
-  (one shade per level), endpoints in green, objects in purple, structures in grey, rules in orange and
-  fields in teal. Endpoints not mapped to a capability are listed under the L1 capabilities.
+  Filled circles can be clicked; dashed ones (plain fields) are the end of the line. The same items are
+  listed under the radial with their full names. Colours and icons show the kind, as in the legend under the
+  radial: capabilities from indigo (L1) to cyan (L8), endpoints in green, objects in purple, structures in
+  slate, rules in orange and fields in pink. Endpoints not mapped to a capability are listed under the tree.
 - **Where used** (bottom up) goes from a field to L1:
   1. every field name, with the number of payloads that have it;
   2. a field opens the **objects it is used in**;

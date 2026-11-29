@@ -414,6 +414,9 @@ and how, and its rules with the payloads they refer to) and the payloads with th
 - **Capability map** is a radial view: the chosen item at the centre, what is linked to it around it. Click
   one to make it the centre: L1 → … → L8 → endpoints → objects and processing rules → fields, with Back and
   Back to L1.
+  On the left, a navigation tree (folded into the L1 capabilities; **+** loads an item's children) runs the
+  same way down to fields, and a search finds a capability at any level. Selecting a tree item shows its
+  radial.
 - **Where used** goes up: field → objects → endpoints (directly, or through the objects that hold it) →
   capabilities → up to L1.
 

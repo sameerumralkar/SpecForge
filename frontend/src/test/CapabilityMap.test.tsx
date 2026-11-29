@@ -59,10 +59,10 @@ describe('Capability map', () => {
     const user = userEvent.setup()
     page('radial')
     const panel = screen.getByRole('region', { name: 'Radial view' })
-    expect(panel).toHaveTextContent('Choose an L1 capability')
-    expect(screen.getByRole('list', { name: 'Endpoints not mapped to a capability' })).toHaveTextContent('ping')
+    expect(panel).toHaveTextContent('Choose a capability')
+    expect(screen.getByRole('tree', { name: 'Endpoints not mapped to a capability' })).toHaveTextContent('ping')
 
-    await user.click(within(screen.getByRole('list', { name: 'L1 capabilities' })).getByRole('button', { name: /Commerce/ }))
+    await user.click(screen.getByRole('treeitem', { name: 'L1 Commerce' }))
     const centre = () => within(panel).getByRole('group', { name: /and what is linked to it$/ })
     expect(centre()).toHaveAccessibleName('L1 Commerce and what is linked to it')
     // L1 → L8: each level's radial has the next level around it.
@@ -100,6 +100,65 @@ describe('Capability map', () => {
     within(centre()).getByRole('button', { name: 'L2 Ordering' }).focus()
     await user.keyboard('{Enter}')
     expect(centre()).toHaveAccessibleName('L2 Ordering and what is linked to it')
+  })
+
+  it('starts the tree folded into L1, and + loads each level down to fields', async () => {
+    const user = userEvent.setup()
+    page('radial')
+    const tree = screen.getByRole('tree', { name: 'Capability tree' })
+    expect(within(tree).getAllByRole('treeitem')).toHaveLength(1)
+    const commerce = within(tree).getByRole('treeitem', { name: 'L1 Commerce' })
+    expect(commerce).toHaveAttribute('aria-expanded', 'false')
+    expect(commerce).toHaveTextContent('1')
+
+    // + opens each level without selecting it.
+    for (let level = 1; level <= 8; level++) {
+      await user.click(within(tree).getByRole('button', { name: `Expand ${chain[level - 1].name}` }))
+    }
+    expect(within(tree).getByRole('treeitem', { name: 'L8 Checkout' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('region', { name: 'Radial view' })).toHaveTextContent('Choose a capability')
+    await user.click(within(tree).getByRole('button', { name: 'Expand createOrder' }))
+    expect(within(tree).getByRole('treeitem', { name: 'rule 1. To receipt' })).toBeInTheDocument()
+    await user.click(within(tree).getByRole('button', { name: 'Expand Order' }))
+    await user.click(within(tree).getByRole('button', { name: 'Expand total' }))
+    // A plain field has no +; selecting it shows the objects it is in.
+    const currency = within(tree).getByRole('treeitem', { name: 'STRING currency' })
+    expect(currency).not.toHaveAttribute('aria-expanded')
+    await user.click(currency)
+    expect(currency).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('group', { name: 'STRING currency and what is linked to it' })).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Where you are' })).toHaveTextContent('L8 Checkout')
+
+    // Selecting a mid-level item shows its radial; Collapse all folds back to L1.
+    await user.click(within(tree).getByRole('treeitem', { name: 'L4 Cart' }))
+    expect(screen.getByRole('group', { name: 'L4 Cart and what is linked to it' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Collapse all' }))
+    expect(within(tree).getAllByRole('treeitem')).toHaveLength(1)
+  })
+
+  it('finds a capability at any level, and the tree follows the radial', async () => {
+    const user = userEvent.setup()
+    page('radial')
+    await user.type(screen.getByRole('combobox', { name: 'Find a capability' }), 'cart')
+    await user.click(await screen.findByRole('option', { name: /^L4\s*Cart/ }))
+    expect(screen.getByRole('group', { name: 'L4 Cart and what is linked to it' })).toBeInTheDocument()
+    const tree = screen.getByRole('tree', { name: 'Capability tree' })
+    expect(within(tree).getByRole('treeitem', { name: 'L4 Cart' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(tree).getByRole('treeitem', { name: 'L3 Order capture' })).toHaveAttribute('aria-expanded', 'true')
+
+    // Clicking in the radial opens the tree to the same place.
+    const centre = screen.getByRole('group', { name: /and what is linked to it$/ })
+    await user.click(within(centre).getByRole('button', { name: 'L5 Basket' }))
+    expect(within(tree).getByRole('treeitem', { name: 'L5 Basket' })).toHaveAttribute('aria-selected', 'true')
+
+    // Search by code or path too; keys open and select in the tree.
+    await user.type(screen.getByRole('combobox', { name: 'Find a capability' }), 'commerce › ordering')
+    expect(await screen.findAllByRole('option')).toHaveLength(7)
+    await user.keyboard('{Escape}')
+    const commerce = within(tree).getByRole('treeitem', { name: 'L1 Commerce' })
+    commerce.focus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('group', { name: 'L1 Commerce and what is linked to it' })).toBeInTheDocument()
   })
 
   it('places items in rings and wraps long names', () => {
@@ -142,7 +201,7 @@ describe('Capability map', () => {
     ], '/capability-map')
     expect(screen.getByRole('combobox', { name: 'Project on the map' })).toHaveTextContent('Shop')
     expect(screen.getByRole('tab', { name: 'Capability map' })).toHaveAttribute('aria-selected', 'true')
-    expect(within(screen.getByRole('list', { name: 'L1 capabilities' })).getByRole('button', { name: /Commerce/ })).toBeInTheDocument()
+    expect(screen.getByRole('treeitem', { name: 'L1 Commerce' })).toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'Where used' }))
     expect(screen.getByRole('region', { name: 'Fields' })).toBeInTheDocument()
   })
@@ -154,7 +213,7 @@ describe('Capability map', () => {
       const found = fieldUnder(c.querySelector('input, [role="combobox"]') ?? c)
       if (found) labels.add(found.label)
     })
-    expect(labels).toEqual(new Set(['Project on the map', 'Find an L1 capability']))
+    expect(labels).toEqual(new Set(['Project on the map', 'Find a capability']))
     expect([...labels].filter((l) => !fieldHelp(l))).toEqual([])
   })
 })

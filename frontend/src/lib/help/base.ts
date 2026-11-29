@@ -45,10 +45,12 @@ export const BASE_HELP: HelpBundle = {
       summary: 'One project\'s capabilities, endpoints, objects and fields, linked, to click through both ways: down from an L1 capability to fields, and up from a field to L1.',
       sections: [
         { heading: 'Capability map (top down)', items: [
-          'Pick an L1 capability on the left: it sits at the centre of a radial, with the L2 capabilities linked to it around it.',
+          'The tree on the left starts folded into the L1 capabilities. A + means an item has children (the number says how many): click it to load them into the tree, down through every level to endpoints, their objects and processing rules, and the objects\' fields. Collapse all folds it back.',
+          'Select any item in the tree, or find a capability at any level with the search, to show its radial on the right: the item at the centre, with what is linked to it around it.',
           'Click an item around the centre to make it the centre: the next level of capabilities, down to L8, and the endpoints linked to a capability.',
           'An endpoint shows its objects (and how it uses each) and its processing rules; an object shows its fields. A field that holds an object opens that object; a rule shows the objects it uses.',
-          'Back steps out one level; Back to L1 returns to the L1 capability from any level; the trail above the radial jumps to any level. Open in the editor opens the item at the centre.',
+          'Clicking in the radial opens the tree to the same place. Back steps out one level; Back to L1 returns to the L1 capability from any level; the trail above the radial jumps to any level. Open in the editor opens the item at the centre.',
+          'A field at the centre shows every object it is used in.',
         ] },
         { heading: 'Where used (bottom up)', items: [
           'Click a field to see the objects it is in, an object to see the endpoints that use it (directly, or through an object that holds it) and the objects that hold it.',
@@ -395,7 +397,7 @@ export const BASE_HELP: HelpBundle = {
     'endpoint kind': 'Show every endpoint, only REST endpoints, or only async (messaging) endpoints.',
     'payloads to show': 'Objects: the payloads in the object inventory. Structures: requests, responses and messages. All: both.',
     'project on the map': 'The project whose capabilities, endpoints, objects and fields the map shows.',
-    'find an l1 capability': 'Show only the L1 capabilities (and unmapped endpoints) whose name or code contains these words.',
+    'find a capability': 'Type part of a name, code or path to find a capability at any level, L1 to L8. Choose one to open it in the tree and the radial.',
     'filter the first column': 'Show only the field names that contain these words.',
     'only fields with a linked object': 'On: show only fields that hold an object (an OBJECT field, or a list of objects). Off: every field.',
     'find in the guide': 'Show only the sections of the guide that mention these words.',

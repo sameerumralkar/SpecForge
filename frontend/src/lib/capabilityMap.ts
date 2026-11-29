@@ -57,6 +57,12 @@ export interface RadialNode {
   node?: MapNode
 }
 
+/** An item of the navigation tree: a radial item that always leads somewhere, with how many children it has. */
+export interface TreeEntry extends RadialNode {
+  node: MapNode
+  count: number
+}
+
 export interface Radial {
   centre: RadialNode & { editor?: string; detail?: string }
   around: RadialNode[]
@@ -260,9 +266,84 @@ export class MapIndex {
           empty: 'This object has no fields yet.',
         }
       }
-      case 'field':
-        return null
+      case 'field': {
+        const uses = this.payloadsWithField(node.name)
+        if (!uses.length) return null
+        const types = [...new Set(uses.map((u) => (u.field.type === 'ARRAY' ? 'list' : u.field.type)))]
+        return {
+          centre: { key: `field:${node.name}`, label: node.name, kind: 'field', badge: types.length === 1 ? types[0] : 'field',
+            sub: `in ${uses.length} payload${uses.length === 1 ? '' : 's'}`, detail: `The field ${node.name}, and every object it is used in` },
+          around: uses.map(({ payload, field }) => ({ ...this.radialPayload(payload), sub: fieldType(field, this.payloads) })),
+          empty: 'No object has this field.',
+        }
+      }
     }
+  }
+
+  // ---- The navigation tree ----
+
+  /** The tree's top: the L1 capabilities. */
+  treeRoots(): TreeEntry[] {
+    return this.topLevel().map((c) => this.entry({ ...this.radialCapability(c) }))
+  }
+
+  /**
+   * What sits below a node in the tree: the same items as around it in the radial, so the tree and the radial
+   * always agree. A plain field ends the branch; a field holding an object leads on to that object's fields.
+   */
+  /** The endpoints no capability is linked to, as tree items. */
+  treeUnmapped(): TreeEntry[] {
+    return this.unmapped().map((e) => this.entry(this.radialEndpoint(e)))
+  }
+
+  treeChildren(node: MapNode): TreeEntry[] {
+    if (node.kind === 'field') return []
+    const radial = this.radial(node)
+    if (!radial) return []
+    return radial.around.map((n) => this.entry(n))
+  }
+
+  private entry(n: RadialNode): TreeEntry {
+    const node: MapNode = n.node ?? { kind: 'field', name: n.label }
+    return { ...n, node, count: node.kind === 'field' ? 0 : this.treeCount(node) }
+  }
+
+  /** How many children a node has in the tree, without building them. */
+  private treeCount(node: MapNode): number {
+    switch (node.kind) {
+      case 'capability': {
+        const c = this.capabilities.get(node.id)
+        return c ? this.childrenOf(c.id).length + c.endpointIds.filter((id) => this.endpoints.has(id)).length : 0
+      }
+      case 'endpoint': {
+        const e = this.endpoints.get(node.id)
+        return e ? new Set(e.uses.map((u) => u.payloadId)).size + e.rules.length : 0
+      }
+      case 'rule': {
+        const r = this.endpoints.get(node.endpointId)?.rules.find((x) => x.id === node.id)
+        return r ? r.payloadIds.length : 0
+      }
+      case 'payload':
+        return this.payloads.get(node.id)?.fields.length ?? 0
+      case 'field':
+        return 0
+    }
+  }
+
+  /** Every capability, at every level, for the search box: in tree order, with its path. */
+  searchable(): { capability: MapCapability; path: string }[] {
+    return this.map.capabilities.map((c) => ({ capability: c, path: this.pathOf(c.id).join(' › ') }))
+  }
+
+  /** The nodes from L1 down to a capability, to open it in the tree and the radial. */
+  trailTo(capabilityId: string): MapNode[] {
+    const out: MapNode[] = []
+    const seen = new Set<string>()
+    for (let c = this.capabilities.get(capabilityId); c && !seen.has(c.id); c = c.parentId ? this.capabilities.get(c.parentId) : undefined) {
+      seen.add(c.id)
+      out.unshift({ kind: 'capability', id: c.id })
+    }
+    return out
   }
 
   private radialCapability(c: MapCapability): RadialNode {
