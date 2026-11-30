@@ -1,0 +1,104 @@
+# Publishes a SpecForge release: tests on Linux and Windows, packages SpecForge for each (with its own Java
+# runtime), starts each package to check it works, then attaches them to a GitHub release.
+# Start it by pushing a tag (git tag v1.0.0 && git push origin v1.0.0), or from the Actions tab with a version.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish, e.g. 1.0.0
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  VERSION: ${{ inputs.version || github.ref_name }}
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    name: Package for ${{ matrix.label }}
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            label: Linux
+            jar-zip: '1'
+          - os: windows-latest
+            label: Windows
+            jar-zip: ''
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      MAKE_JAR_ZIP: ${{ matrix.jar-zip }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Build the jar, with the UI inside
+        run: |
+          (cd frontend && npm ci --no-audit --no-fund && npm run build)
+          (cd backend && mvn -B -ntp package -DskipTests)
+      - name: Package
+        run: packaging/package.sh "${VERSION#v}"
+      - name: Start the package and check it works
+        run: packaging/smoke-test.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: specforge-${{ matrix.label }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${VERSION#v}"
+          cat > notes.md <<NOTES
+          ## Downloads
+
+          | System | Download | Start it |
+          |---|---|---|
+          | **Windows** (64-bit) | \`SpecForge-$v-windows-x64.zip\` | Unzip, then double-click \`SpecForge\\SpecForge.exe\` |
+          | **Linux** (64-bit) | \`SpecForge-$v-linux-x64.tar.gz\` | \`tar -xzf\` it, then run \`SpecForge/bin/SpecForge\` |
+          | **Any system with Java 21** | \`SpecForge-$v-jar.zip\` | \`start-specforge.cmd\` (Windows) or \`./start-specforge.sh\` (Linux, macOS) |
+
+          The Windows and Linux downloads bring their own Java, so nothing else needs installing. SpecForge opens in
+          your browser at http://localhost:8080 and keeps your projects in the \`.specforge\` folder in your home
+          folder. Close its window, or press Ctrl+C, to stop it. See \`README.txt\` in the download for options.
+
+          Each package was started and checked on its system before publishing.
+          NOTES
+          if gh release view "v$v" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "v$v" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "v$v" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "SpecForge $v" --notes-file notes.md
+          fi

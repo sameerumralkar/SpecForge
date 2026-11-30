@@ -147,6 +147,17 @@
 	</dependencies>
 
 	<build>
+		<resources>
+			<resource>
+				<directory>src/main/resources</directory>
+			</resource>
+			<!-- The built UI (npm run build in ../frontend), served by the backend so one jar runs everything.
+			     Skipped when it hasn't been built. -->
+			<resource>
+				<directory>../frontend/dist</directory>
+				<targetPath>static</targetPath>
+			</resource>
+		</resources>
 		<plugins>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>

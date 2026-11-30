@@ -1,0 +1,11 @@
+# The same line endings on every system, so Windows checkouts build and test like Linux and macOS ones.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.xlsx binary
+*.png binary
+*.ico binary
+*.icns binary
+*.jar binary
+*.zip binary
