@@ -175,9 +175,6 @@ class GeneratedProjectCompilesTest extends ApiTestSupport {
         post("/api/projects/" + p + "/endpoints/" + endpointId + "/rules", rule).expect(201);
     }
 
-    /** Maven's launcher: a .cmd script on Windows, which ProcessBuilder does not find by its bare name. */
-    private static final String MVN = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).startsWith("windows") ? "mvn.cmd" : "mvn";
-
     private void compile(String projectId, String label) throws Exception {
         MvcResult result = mvc.perform(MockMvcRequestBuilders.get("/api/projects/" + projectId + "/generate/code.zip")).andReturn();
         assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(200);
@@ -186,7 +183,7 @@ class GeneratedProjectCompilesTest extends ApiTestSupport {
         Files.write(zip, result.getResponse().getContentAsByteArray());
         Path project = unzip(zip, dir);
 
-        Process mvn = new ProcessBuilder(System.getProperty("codegen.mvn", MVN), "-q", "-B", "-ntp", "compile", "test-compile")
+        Process mvn = new ProcessBuilder(System.getProperty("codegen.mvn", "mvn"), "-q", "-B", "-ntp", "compile", "test-compile")
                 .directory(project.toFile())
                 .redirectErrorStream(true)
                 .redirectOutput(dir.resolve("build.log").toFile())

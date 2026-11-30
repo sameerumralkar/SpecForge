@@ -2,9 +2,8 @@ spring:
   application:
     name: spec-builder
   datasource:
-    # Local file database in specforge.data-dir (backend/data when run from the source), so projects survive
-    # restarts.
-    url: jdbc:h2:file:${specforge.data-dir}/specbuilder
+    # Local file database under backend/data, so projects survive restarts.
+    url: jdbc:h2:file:./data/specbuilder
     username: sa
     password: ""
   jpa:
@@ -30,12 +29,6 @@ specbuilder:
   # Add the "Order Service" sample on first start.
   seed-sample: true
 
-specforge:
-  # Where the H2 database lives.
-  data-dir: ./data
-  # Open the browser at SpecForge once it has started (the desktop profile turns this on).
-  open-browser: false
-
 ---
 spring:
   config:
@@ -48,16 +41,3 @@ spring:
   h2:
     console:
       enabled: false
-
----
-# The downloadable SpecForge for Windows and Linux: the database in the user's home folder, only reachable from
-# this computer, and the browser opens on start. Override with --specforge.data-dir=..., --server.port=...
-spring:
-  config:
-    activate:
-      on-profile: desktop
-server:
-  address: 127.0.0.1
-specforge:
-  data-dir: ${user.home}/.specforge
-  open-browser: true

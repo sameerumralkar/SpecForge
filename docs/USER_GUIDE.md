@@ -34,23 +34,7 @@ This guide is task by task. For the technical reference (the model, the generate
 
 ## 1. Start SpecForge
 
-**The easy way: download it.** The [releases page](https://github.com/sameerumralkar/SpecForge/releases/latest)
-has SpecForge ready to run, with its own Java, so nothing else needs installing:
-
-| System | Download | Start it |
-|---|---|---|
-| **Windows** (64-bit) | `SpecForge-<version>-windows-x64.zip` | Unzip it, then double-click `SpecForge\SpecForge.exe` |
-| **Linux** (64-bit) | `SpecForge-<version>-linux-x64.tar.gz` | `tar -xzf` it, then run `SpecForge/bin/SpecForge` |
-| **Any system with Java 21** | `SpecForge-<version>-jar.zip` | `start-specforge.cmd` (Windows) or `./start-specforge.sh` (Linux, macOS) |
-
-A window shows SpecForge's log, and your browser opens at **http://localhost:8080**. Keep the window open
-while you work; close it, or press Ctrl+C, to stop SpecForge. Your projects are saved in the `.specforge`
-folder in your home folder (`C:\Users\<you>\.specforge` on Windows, `~/.specforge` on Linux): back it up to
-keep them. Options go after the program name: `--server.port=8090` if 8080 is taken,
-`--specforge.data-dir=<folder>` to keep the projects elsewhere. SpecForge only accepts connections from your
-own computer.
-
-**From the source code** (to change SpecForge itself), you need Java 21, Maven 3.9+ and Node 22+.
+You need Java 21, Maven 3.9+ and Node 22+.
 
 ```bash
 cd backend && mvn spring-boot:run          # the API, on http://localhost:8080

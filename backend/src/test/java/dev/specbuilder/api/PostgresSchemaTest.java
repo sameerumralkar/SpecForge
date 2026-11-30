@@ -16,8 +16,6 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Skipped when Docker is not available.
  */
 @Testcontainers(disabledWithoutDocker = true)
-// Windows build machines run Windows containers, which can't run the PostgreSQL image.
-@org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
 @SpringBootTest(properties = "specbuilder.seed-sample=false")
 class PostgresSchemaTest extends ApiTestSupport {
 
