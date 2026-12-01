@@ -50,5 +50,8 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // Build machines (GitHub's Windows runners especially) can be several times slower than a laptop: the
+    // UI tests click through whole screens, so give each up to 20 seconds rather than vitest's default 5.
+    testTimeout: 20000,
   },
 })
