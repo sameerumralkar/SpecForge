@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 /** On first start (no projects yet) adds the Order Service sample. Turn off with specbuilder.seed-sample=false. */
 @Component
+@org.springframework.core.annotation.Order(1)
 @ConditionalOnProperty(name = "specbuilder.seed-sample", havingValue = "true", matchIfMissing = true)
 public class SampleDataSeeder implements ApplicationRunner {
 
@@ -25,7 +26,7 @@ public class SampleDataSeeder implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        if (projects.count() == 0) {
+        if (projects.countByLibraryFalse() == 0) {
             samples.createOrderService();
             log.info("Added the '{}' sample project", SampleProjects.ORDER_SERVICE);
         }

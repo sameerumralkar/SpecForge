@@ -36,6 +36,11 @@ public class ErrorCode {
     @Column(length = 2000)
     private String description;
 
+    /** The library item this was copied from or added to, if any. */
+    @Column(name = "library_id")
+    private UUID libraryId;
+
+
     protected ErrorCode() {
     }
 
@@ -43,6 +48,8 @@ public class ErrorCode {
         this.project = project;
     }
 
+    public UUID getLibraryId() { return libraryId; }
+    public void setLibraryId(UUID libraryId) { this.libraryId = libraryId; }
     public UUID getId() { return id; }
     public Project getProject() { return project; }
     public String getCode() { return code; }

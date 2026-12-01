@@ -1,3 +1,4 @@
+import { DuplicateCancelled, saveChecked } from '../lib/duplicates'
 import { useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import {
@@ -13,6 +14,8 @@ import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined'
 import ReportOutlinedIcon from '@mui/icons-material/ReportOutlined'
 import ShortTextIcon from '@mui/icons-material/ShortText'
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined'
+import LocalLibraryOutlinedIcon from '@mui/icons-material/LocalLibraryOutlined'
+import ApiOutlinedIcon from '@mui/icons-material/ApiOutlined'
 import { ApiError, api } from '../api/client'
 import { useEndpoints, usePayloads, useProject, useRefreshProject } from '../api/hooks'
 import type { Endpoint, Payload, PayloadUsage } from '../api/types'
@@ -26,9 +29,18 @@ import { NewPayloadDialog } from './NewPayloadDialog'
 
 type Target = { kind: 'endpoint'; item: Endpoint } | { kind: 'payload'; item: Payload }
 
+/** The shared library's menu: only its inventories. */
+const LIBRARY_MENU = [
+  { label: 'Library overview', path: '', icon: <LocalLibraryOutlinedIcon fontSize="small" /> },
+  { label: 'Field inventory', path: 'fields', icon: <ShortTextIcon fontSize="small" /> },
+  { label: 'Object inventory', path: 'inventory', icon: <Inventory2OutlinedIcon fontSize="small" /> },
+  { label: 'Error codes', path: 'errors', icon: <ReportOutlinedIcon fontSize="small" /> },
+]
+
 const MENU = [
   { label: 'Overview & settings', path: '', icon: <SettingsIcon fontSize="small" /> },
   { label: 'Capabilities', path: 'capabilities', icon: <HubOutlinedIcon fontSize="small" /> },
+  { label: 'Endpoints', path: 'endpoints', icon: <ApiOutlinedIcon fontSize="small" /> },
   { label: 'Field inventory', path: 'fields', icon: <ShortTextIcon fontSize="small" /> },
   { label: 'Object inventory', path: 'inventory', icon: <Inventory2OutlinedIcon fontSize="small" /> },
   { label: 'Error codes', path: 'errors', icon: <ReportOutlinedIcon fontSize="small" /> },
@@ -42,6 +54,7 @@ export function Sidebar({ projectId }: { projectId: string }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const project = useProject(projectId)
+  const isLibrary = !!project.data?.library
   const endpoints = useEndpoints(projectId)
   const payloads = usePayloads(projectId)
   const refresh = useRefreshProject()
@@ -61,7 +74,15 @@ export function Sidebar({ projectId }: { projectId: string }) {
 
   const duplicate = async (t: Target) => {
     setMenu(null)
-    const copy = t.kind === 'endpoint' ? await api.duplicateEndpoint(projectId, t.item.id) : await api.duplicatePayload(projectId, t.item.id)
+    let copy
+    try {
+      copy = t.kind === 'endpoint'
+        ? await api.duplicateEndpoint(projectId, t.item.id)
+        : await saveChecked((allow) => api.duplicatePayload(projectId, t.item.id, allow))
+    } catch (e) {
+      if (e instanceof DuplicateCancelled) return
+      throw e
+    }
     await refresh(projectId)
     navigate(`${base}/${t.kind}s/${copy.id}`)
   }
@@ -93,10 +114,12 @@ export function Sidebar({ projectId }: { projectId: string }) {
     <Box component="nav" sx={{ width: 290, flexShrink: 0, borderRight: 1, borderColor: 'divider', bgcolor: 'background.paper', overflow: 'auto' }}>
       <Box sx={{ px: 2, pt: 1.5, pb: 0.5 }}>
         <Typography sx={{ fontWeight: 600 }} noWrap>{project.data?.name ?? '…'}</Typography>
-        {project.data && <Typography variant="caption" color="text.secondary">{project.data.basePackage} · v{project.data.version}</Typography>}
+        {project.data && <Typography variant="caption" color="text.secondary">
+          {isLibrary ? 'Shared by every project' : `${project.data.basePackage} · v${project.data.version}`}
+        </Typography>}
       </Box>
       <List dense aria-label="Project menu">
-        {MENU.map((m) => {
+        {(isLibrary ? LIBRARY_MENU : MENU).map((m) => {
           const to = m.path ? `${base}/${m.path}` : base
           return (
             <ListItemButton key={m.label} selected={pathname === to || (m.path === 'capabilities' && pathname.startsWith(to + '/'))} onClick={() => navigate(to)} sx={{ py: 0.75 }}>
@@ -108,7 +131,7 @@ export function Sidebar({ projectId }: { projectId: string }) {
       </List>
       <Divider />
 
-      <List dense subheader={
+      {!isLibrary && <><List dense subheader={
         <ListSubheader sx={{ display: 'flex', alignItems: 'center' }}>
           <Box sx={{ flex: 1 }}>Endpoints</Box>
           <Tooltip title="New endpoint"><IconButton aria-label="New endpoint" onClick={() => setNewEndpoint(true)}><AddIcon fontSize="small" /></IconButton></Tooltip>
@@ -132,11 +155,11 @@ export function Sidebar({ projectId }: { projectId: string }) {
           </Box>
         ))}
       </List>
-      <Divider />
+      <Divider /></>}
 
       <List dense subheader={
         <ListSubheader sx={{ display: 'flex', alignItems: 'center' }}>
-          <Box sx={{ flex: 1 }}>Payloads</Box>
+          <Box sx={{ flex: 1 }}>{isLibrary ? 'Objects' : 'Payloads'}</Box>
           <Tooltip title="New payload"><IconButton aria-label="New payload" onClick={() => setNewPayload(true)}><AddIcon fontSize="small" /></IconButton></Tooltip>
         </ListSubheader>
       }>

@@ -56,7 +56,7 @@ describe('Field inventory', () => {
     await user.type(within(dialog).getByLabelText('Format'), 'email')
     await user.click(within(dialog).getByLabelText('Required'))
     await user.click(within(dialog).getByRole('button', { name: 'Add to inventory' }))
-    await waitFor(() => expect(create).toHaveBeenCalledWith('p', expect.objectContaining({ name: 'email', type: 'STRING', format: 'email', required: true })))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('p', expect.objectContaining({ name: 'email', type: 'STRING', format: 'email', required: true }), false))
   })
 
   it('offers the field inventory on an object page, copying a field in under a free name', async () => {
@@ -92,6 +92,6 @@ describe('Field inventory', () => {
     const dialog = screen.getByRole('dialog', { name: 'New inventory field' })
     expect(within(dialog).getByLabelText(/^Name/)).toHaveValue('notes')
     await user.click(within(dialog).getByRole('button', { name: 'Add to inventory' }))
-    await waitFor(() => expect(create).toHaveBeenCalledWith('p', expect.objectContaining({ name: 'notes', maxLength: 200 })))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('p', expect.objectContaining({ name: 'notes', maxLength: 200 }), false))
   })
 })

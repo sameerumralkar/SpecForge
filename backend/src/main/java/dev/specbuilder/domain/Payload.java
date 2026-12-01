@@ -31,6 +31,11 @@ public class Payload {
     @Column(nullable = false, length = 10)
     private PayloadRole role = PayloadRole.STRUCTURE;
 
+    /** The library item this was copied from or added to, if any. */
+    @Column(name = "library_id")
+    private UUID libraryId;
+
+
     @ElementCollection
     @CollectionTable(name = "payload_field", joinColumns = @JoinColumn(name = "payload_id"))
     @OrderColumn(name = "ordinal")
@@ -43,6 +48,8 @@ public class Payload {
         this.project = project;
     }
 
+    public UUID getLibraryId() { return libraryId; }
+    public void setLibraryId(UUID libraryId) { this.libraryId = libraryId; }
     public UUID getId() { return id; }
     public Project getProject() { return project; }
     public String getName() { return name; }

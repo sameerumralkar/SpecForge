@@ -95,8 +95,8 @@ class RuleApiTest extends ApiTestSupport {
     @Test
     void insertsReordersUpdatesAndDeletes() {
         String a = post(rules, rule("PERSIST", "A", map("entityName", "OrderEntity"))).expect(201).id();
-        String c = post(rules, rule("PERSIST", "C", map("entityName", "OrderEntity"))).expect(201).id();
-        Response b = post(rules, map("type", "PERSIST", "name", "B", "position", 1, "config", map("entityName", "OrderEntity"))).expect(201);
+        String c = post(rules, rule("PERSIST", "C", map("entityName", "CustomerEntity"))).expect(201).id();
+        Response b = post(rules, map("type", "PERSIST", "name", "B", "position", 1, "config", map("entityName", "ItemEntity"))).expect(201);
         assertThat(b.json().get("position").asInt()).isEqualTo(1);
         assertThat(texts(get(rules).json().get("rules"), "name")).containsExactly("A", "B", "C");
 

@@ -9,14 +9,16 @@ import TipsAndUpdatesOutlinedIcon from '@mui/icons-material/TipsAndUpdatesOutlin
 import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined'
 import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined'
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined'
+import LocalLibraryOutlinedIcon from '@mui/icons-material/LocalLibraryOutlined'
 import { FieldHelpLayer } from './help/FieldHelpLayer'
+import { DuplicateDialogHost } from './DuplicateDialogHost'
 import { setFieldHelpOn, useFieldHelpOn } from './help/fieldHelpStore'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, downloads } from '../api/client'
 import { PreviewContext } from '../lib/preview'
 import { buildDiagramsZip } from '../lib/diagramExport'
 import { saveBlob } from '../lib/diagrams'
-import { keys, useCode, useProjects } from '../api/hooks'
+import { keys, useCode, useLibrary, useProjects } from '../api/hooks'
 import { ProjectDialog } from './ProjectDialog'
 import { ImportDialog } from './ImportDialog'
 
@@ -24,6 +26,7 @@ export function AppShell() {
   const { projectId } = useParams()
   const navigate = useNavigate()
   const projects = useProjects()
+  const library = useLibrary()
   const client = useQueryClient()
   const [creating, setCreating] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -65,14 +68,17 @@ export function AppShell() {
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
       <AppBar position="static" elevation={0}>
         <Toolbar variant="dense" sx={{ gap: 2 }}>
-          <Typography variant="h6" sx={{ fontSize: 17, fontWeight: 600, whiteSpace: 'nowrap' }}>
-            Spec Builder
-          </Typography>
+          <Tooltip title="Home: quick access to your project's capabilities, endpoints and inventories">
+            <Typography variant="h6" component="a" href="/" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/') }}
+              sx={{ fontSize: 17, fontWeight: 600, whiteSpace: 'nowrap', color: 'inherit', textDecoration: 'none', cursor: 'pointer' }}>
+              Spec Builder
+            </Typography>
+          </Tooltip>
           {projects.data && projects.data.length > 0 && (
             <TextField
               select
               fullWidth={false}
-              value={projectId ?? ''}
+              value={projects.data.some((p) => p.id === projectId) ? projectId : ''}
               onChange={(e) => navigate(`/projects/${e.target.value}`)}
               aria-label="Project"
               sx={{ minWidth: 240, bgcolor: 'background.paper', borderRadius: 1 }}
@@ -121,6 +127,11 @@ export function AppShell() {
               </Menu>
             </>
           )}
+          <Tooltip title="The shared library: the field inventory, object inventory and error codes every project can use">
+            <Button color="inherit" startIcon={<LocalLibraryOutlinedIcon />} disabled={!library.data} onClick={() => library.data && navigate(`/projects/${library.data.projectId}`)} sx={{ textTransform: 'none' }}>
+              Shared library
+            </Button>
+          </Tooltip>
           <Tooltip title="The capability map: from an L1 capability down to fields (radial), and from a field up to L1 (where used)">
             <Button color="inherit" startIcon={<HubOutlinedIcon />} onClick={() => navigate('/capability-map')} sx={{ textTransform: 'none' }}>
               Capability map
@@ -151,6 +162,7 @@ export function AppShell() {
         <PreviewContext.Provider value={preview}>
           <Outlet />
           <FieldHelpLayer />
+          <DuplicateDialogHost />
         </PreviewContext.Provider>
       </Box>
       <Snackbar open={!!exporting} message={exporting} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} />

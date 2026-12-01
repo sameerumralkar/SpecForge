@@ -10,6 +10,7 @@ import dev.specbuilder.repository.EndpointRepository;
 import dev.specbuilder.repository.PayloadRepository;
 import dev.specbuilder.repository.ProcessingRuleRepository;
 import dev.specbuilder.validation.*;
+import dev.specbuilder.validation.Duplicates.Duplicate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
@@ -66,9 +67,14 @@ public class PayloadService {
     }
 
     public PayloadView create(UUID projectId, PayloadRequest request) {
+        return create(projectId, request, true);
+    }
+
+    /** {@code allowDuplicate} false: refuse (409) a payload with the same fields as another, unless confirmed. */
+    public PayloadView create(UUID projectId, PayloadRequest request, boolean allowDuplicate) {
         Project project = projectService.require(projectId);
         Payload payload = new Payload(project);
-        apply(project, payload, request);
+        apply(project, payload, request, allowDuplicate);
         payloads.save(payload);
         project.touch();
         return Views.payload(payload);
@@ -76,8 +82,12 @@ public class PayloadService {
 
     /** Replaces the payload. References elsewhere use the id, so a rename shows up everywhere at once. */
     public PayloadView update(UUID projectId, UUID id, PayloadRequest request) {
+        return update(projectId, id, request, true);
+    }
+
+    public PayloadView update(UUID projectId, UUID id, PayloadRequest request, boolean allowDuplicate) {
         Payload payload = require(projectId, id);
-        apply(payload.getProject(), payload, request);
+        apply(payload.getProject(), payload, request, allowDuplicate);
         payload.getProject().touch();
         return Views.payload(payload);
     }
@@ -91,10 +101,21 @@ public class PayloadService {
         }
         payload.getProject().touch();
         payloads.delete(payload);
+        if (payload.getProject().isLibrary()) {
+            payloads.unlinkLibrary(id);
+        }
     }
 
     public PayloadView duplicate(UUID projectId, UUID id) {
+        return duplicate(projectId, id, true);
+    }
+
+    /** {@code allowDuplicate} false: say first (409) that the copy will have the same fields as the original. */
+    public PayloadView duplicate(UUID projectId, UUID id, boolean allowDuplicate) {
         Payload source = require(projectId, id);
+        Duplicates.refuseUnlessAllowed("A copy of " + source.getName(), List.of(new Duplicate("fields",
+                "will have the same fields as " + source.getName() + ": change it after copying, or use " + source.getName() + " itself",
+                source.getId(), source.getName())), allowDuplicate);
         Project project = source.getProject();
         Set<String> taken = payloads.findByProjectId(projectId).stream()
                 .map(p -> p.getName().toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
@@ -156,7 +177,7 @@ public class PayloadService {
         return result;
     }
 
-    private void apply(Project project, Payload target, PayloadRequest request) {
+    private void apply(Project project, Payload target, PayloadRequest request, boolean allowDuplicate) {
         ValidationErrors errors = new ValidationErrors();
         List<Payload> all = payloads.findByProjectId(project.getId());
         Map<UUID, Payload> byId = all.stream().collect(Collectors.toMap(Payload::getId, Function.identity()));
@@ -168,9 +189,11 @@ public class PayloadService {
         } else {
             errors.maxLength("name", name, 100);
             all.stream()
-                    .filter(p -> !p.getId().equals(target.getId()) && p.getName().equalsIgnoreCase(name))
+                    .filter(p -> !p.getId().equals(target.getId()) && Duplicates.key(p.getName()).equals(Duplicates.key(name)))
                     .findFirst()
-                    .ifPresent(p -> errors.add("name", "another payload is already called '" + p.getName() + "'"));
+                    .ifPresent(p -> errors.add("name", p.getName().equalsIgnoreCase(name)
+                            ? "another payload is already called '" + p.getName() + "'"
+                            : "is the same name as '" + p.getName() + "' (names may not differ only in letter case, '_' or '-')"));
         }
         errors.maxLength("description", request.description(), 4000);
         String example = ValidationErrors.trimToNull(request.example());
@@ -223,11 +246,31 @@ public class PayloadService {
         }
         errors.throwIfAny();
 
+        // Look-alikes: another payload with exactly these fields. Only when the fields are new or changed, so a
+        // rename or a new description doesn't ask again about a likeness that was already accepted.
+        String shape = shape(fields);
+        if (!fields.isEmpty() && (target.getName() == null || !shape.equals(shape(target.getFields())))) {
+            List<Duplicate> same = all.stream()
+                    .filter(p -> !p.getId().equals(target.getId()) && !p.getFields().isEmpty() && shape(p.getFields()).equals(shape))
+                    .map(p -> new Duplicate("fields", "has the same fields as " + p.getName(), p.getId(), p.getName()))
+                    .toList();
+            Duplicates.refuseUnlessAllowed("Payload " + name, same, allowDuplicate);
+        }
+
         target.setName(name);
         target.setDescription(ValidationErrors.trimToNull(request.description()));
         target.setExample(example);
         if (request.role() != null) target.setRole(request.role());
         target.replaceFields(fields);
+    }
+
+    /** A payload's fields, order and letter case aside: name, type, item type and the object held. */
+    static String shape(List<PayloadField> fields) {
+        return fields.stream()
+                .map(f -> Duplicates.key(f.getName()) + ":" + f.getType() + ":" + f.getItemType() + ":"
+                        + (f.getRefPayload() == null ? "" : f.getRefPayload().getId()))
+                .sorted()
+                .collect(Collectors.joining(","));
     }
 
     /** Checks and builds one field; {@code at} prefixes the error keys ("fields[2]."). */

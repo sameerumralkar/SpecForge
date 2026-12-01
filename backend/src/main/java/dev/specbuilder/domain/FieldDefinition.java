@@ -23,6 +23,11 @@ public class FieldDefinition {
     @Embedded
     private PayloadField field = new PayloadField();
 
+    /** The library item this was copied from or added to, if any. */
+    @Column(name = "library_id")
+    private UUID libraryId;
+
+
     protected FieldDefinition() {
     }
 
@@ -30,6 +35,8 @@ public class FieldDefinition {
         this.project = project;
     }
 
+    public UUID getLibraryId() { return libraryId; }
+    public void setLibraryId(UUID libraryId) { this.libraryId = libraryId; }
     public UUID getId() { return id; }
     public Project getProject() { return project; }
     public PayloadField getField() { return field; }

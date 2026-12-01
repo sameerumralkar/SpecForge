@@ -1,3 +1,4 @@
+import { saveChecked } from '../lib/duplicates'
 import { useMemo, useState } from 'react'
 import {
   Alert, Box, Button, Card, CardContent, CardHeader, Chip, CircularProgress, IconButton, Menu, MenuItem, Stack, Tooltip, Typography,
@@ -105,8 +106,10 @@ export function RulesEditor({ projectId, endpointId, payloads, parameters, endpo
   }
 
   const submit = async (request: RuleRequest) => {
-    if (editing?.mode === 'edit') await api.updateRule(projectId, endpointId, editing.rule.id, request)
-    else await api.createRule(projectId, endpointId, request)
+    const current = editing
+    await saveChecked((allow) => (current?.mode === 'edit'
+      ? api.updateRule(projectId, endpointId, current.rule.id, request, allow)
+      : api.createRule(projectId, endpointId, request, allow)))
     setEditing(null)
     await refresh(projectId)
   }

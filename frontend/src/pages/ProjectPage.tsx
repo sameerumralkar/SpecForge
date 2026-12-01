@@ -1,3 +1,4 @@
+import { LibraryOverview } from '../components/library/LibraryOverview'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { Alert, Box, Button, Card, CardContent, CircularProgress, Stack, Typography } from '@mui/material'
@@ -23,6 +24,7 @@ export function ProjectPage() {
   const { projectId } = useParams()
   const project = useProject(projectId!)
   if (!project.data) return project.error ? <Box sx={{ p: 3 }}><ErrorSummary error={project.error} /></Box> : <CircularProgress sx={{ m: 4 }} />
+  if (project.data.library) return <LibraryOverview />
   return <ProjectSettings key={project.data.id} project={project.data} />
 }
 

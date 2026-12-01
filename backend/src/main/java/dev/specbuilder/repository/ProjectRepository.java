@@ -10,6 +10,13 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
 
     List<Project> findAllByOrderByNameAsc();
 
+    /** Every project, the library left out. */
+    List<Project> findByLibraryFalseOrderByNameAsc();
+
+    long countByLibraryFalse();
+
+    java.util.Optional<Project> findFirstByLibraryTrue();
+
     boolean existsByNameIgnoreCase(String name);
 
     boolean existsByNameIgnoreCaseAndIdNot(String name, UUID id);

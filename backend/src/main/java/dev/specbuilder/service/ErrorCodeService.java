@@ -12,6 +12,8 @@ import dev.specbuilder.repository.FieldDefinitionRepository;
 import dev.specbuilder.repository.PayloadRepository;
 import dev.specbuilder.repository.ProcessingRuleRepository;
 import dev.specbuilder.validation.NotFoundException;
+import dev.specbuilder.validation.Duplicates;
+import dev.specbuilder.validation.Duplicates.Duplicate;
 import dev.specbuilder.validation.ValidationErrors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,17 +67,26 @@ public class ErrorCodeService {
     }
 
     public ErrorCodeView create(UUID projectId, ErrorCodeRequest request) {
+        return create(projectId, request, true);
+    }
+
+    /** {@code allowDuplicate} false: refuse (409) a code whose message another code already has, unless confirmed. */
+    public ErrorCodeView create(UUID projectId, ErrorCodeRequest request, boolean allowDuplicate) {
         Project project = projectService.require(projectId);
         ErrorCode code = new ErrorCode(project);
-        apply(code, request);
+        apply(code, request, allowDuplicate);
         codes.save(code);
         project.touch();
         return view(code, List.of());
     }
 
     public ErrorCodeView update(UUID projectId, UUID id, ErrorCodeRequest request) {
+        return update(projectId, id, request, true);
+    }
+
+    public ErrorCodeView update(UUID projectId, UUID id, ErrorCodeRequest request, boolean allowDuplicate) {
         ErrorCode code = require(projectId, id);
-        apply(code, request);
+        apply(code, request, allowDuplicate);
         code.getProject().touch();
         return view(code);
     }
@@ -107,6 +118,9 @@ public class ErrorCodeService {
         }
         code.getProject().touch();
         codes.delete(code);
+        if (code.getProject().isLibrary()) {
+            codes.unlinkLibrary(id);
+        }
     }
 
     /**
@@ -180,7 +194,7 @@ public class ErrorCodeService {
 
     // ------------------------------------------------------------------ internals
 
-    private void apply(ErrorCode target, ErrorCodeRequest request) {
+    private void apply(ErrorCode target, ErrorCodeRequest request, boolean allowDuplicate) {
         ValidationErrors errors = new ValidationErrors();
         String code = ValidationErrors.trimToNull(request.code());
         if (code == null) {
@@ -191,9 +205,11 @@ public class ErrorCodeService {
             errors.add("code", "use upper-case letters and digits, separated by '-', '_' or '.', e.g. PAY-001");
         } else {
             codes.findByProjectId(target.getProject().getId()).stream()
-                    .filter(c -> !c.getId().equals(target.getId()) && c.getCode().equalsIgnoreCase(code))
+                    .filter(c -> !c.getId().equals(target.getId()) && Duplicates.key(c.getCode()).equals(Duplicates.key(code)))
                     .findFirst()
-                    .ifPresent(c -> errors.add("code", "the project already has " + c.getCode()));
+                    .ifPresent(c -> errors.add("code", c.getCode().equalsIgnoreCase(code)
+                            ? "the project already has " + c.getCode()
+                            : "is the same code as " + c.getCode() + " (codes may not differ only in '-', '_' or '.')"));
         }
         String message = ValidationErrors.trimToNull(request.message());
         if (message == null) {
@@ -210,6 +226,15 @@ public class ErrorCodeService {
         errors.maxLength("description", request.description(), 2000);
         errors.throwIfAny();
 
+        // Look-alikes: another code that already says this (letter case, spacing and closing punctuation aside).
+        if (target.getMessage() == null || !Duplicates.text(message).equals(Duplicates.text(target.getMessage()))) {
+            List<Duplicate> same = codes.findByProjectId(target.getProject().getId()).stream()
+                    .filter(c -> !c.getId().equals(target.getId()) && Duplicates.text(c.getMessage()).equals(Duplicates.text(message)))
+                    .map(c -> new Duplicate("message", "says the same as " + c.getCode() + " ('" + c.getMessage() + "')", c.getId(), c.getCode()))
+                    .toList();
+            Duplicates.refuseUnlessAllowed("Error code " + code, same, allowDuplicate);
+        }
+
         target.setCode(code);
         target.setMessage(message);
         target.setHttpStatus(request.httpStatus());
@@ -223,7 +248,7 @@ public class ErrorCodeService {
 
     private static ErrorCodeView view(ErrorCode c, List<ErrorLink> links) {
         return new ErrorCodeView(c.getId(), c.getProject().getId(), c.getCode(), c.getMessage(), c.getHttpStatus(),
-                c.effectiveStatus(), c.getCategory(), c.getDescription(), links);
+                c.effectiveStatus(), c.getCategory(), c.getDescription(), links, c.getLibraryId());
     }
 
     /** Every link in the project, by code id: fields (by payload name), then rules and checks (by endpoint and order). */

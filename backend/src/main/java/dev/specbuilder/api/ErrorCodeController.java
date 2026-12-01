@@ -33,14 +33,14 @@ public class ErrorCodeController {
     }
 
     @PostMapping
-    public ResponseEntity<ErrorCodeView> create(@PathVariable UUID projectId, @RequestBody ErrorCodeRequest request) {
-        ErrorCodeView view = codes.create(projectId, request);
+    public ResponseEntity<ErrorCodeView> create(@PathVariable UUID projectId, @RequestBody ErrorCodeRequest request, @RequestParam(defaultValue = "false") boolean allowDuplicate) {
+        ErrorCodeView view = codes.create(projectId, request, allowDuplicate);
         return ResponseEntity.created(URI.create("/api/projects/" + projectId + "/error-codes/" + view.id())).body(view);
     }
 
     @PutMapping("/{id}")
-    public ErrorCodeView update(@PathVariable UUID projectId, @PathVariable UUID id, @RequestBody ErrorCodeRequest request) {
-        return codes.update(projectId, id, request);
+    public ErrorCodeView update(@PathVariable UUID projectId, @PathVariable UUID id, @RequestBody ErrorCodeRequest request, @RequestParam(defaultValue = "false") boolean allowDuplicate) {
+        return codes.update(projectId, id, request, allowDuplicate);
     }
 
     /** Also unlinks the code from every field, rule and check. */

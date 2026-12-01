@@ -33,6 +33,10 @@ public class Project {
     @Column(name = "allow_circular_references", nullable = false)
     private boolean allowCircularReferences;
 
+    /** The central library: holds only the shared inventories, and never appears as a project. */
+    @Column(name = "is_library", nullable = false)
+    private boolean library;
+
     /** The names of capability levels L1 to L8; empty means the defaults. */
     @Convert(converter = StringListConverter.class)
     @Column(name = "capability_levels", length = 2000)
@@ -59,6 +63,8 @@ public class Project {
         updatedAt = Instant.now();
     }
 
+    public boolean isLibrary() { return library; }
+    public void setLibrary(boolean library) { this.library = library; }
     public UUID getId() { return id; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }

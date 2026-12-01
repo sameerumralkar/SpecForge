@@ -274,7 +274,7 @@ public class ReportService {
         if (projectId != null) {
             return List.of(projects.findById(projectId).orElseThrow(() -> new NotFoundException("Project", projectId)));
         }
-        return projects.findAllByOrderByNameAsc();
+        return projects.findByLibraryFalseOrderByNameAsc();
     }
 
     private Set<UUID> mappedEndpoints(UUID projectId) {

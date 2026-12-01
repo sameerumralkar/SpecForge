@@ -125,10 +125,13 @@ class PayloadApiTest extends ApiTestSupport {
         String node = payload(p, "Node", field("label", "STRING", "required", true));
         put("/api/projects/" + p + "/payloads/" + node, payloadBody("Node", field("label", "STRING"), ref("parent", node))).expect(200);
 
-        Response copy = post("/api/projects/" + p + "/payloads/" + node + "/duplicate", null).expect(201);
+        // A copy has the same fields: the API says so first, and copies once that's confirmed.
+        assertThat(post("/api/projects/" + p + "/payloads/" + node + "/duplicate", null).expect(409).json().at("/duplicates/0/existingName").asString())
+                .isEqualTo("Node");
+        Response copy = post("/api/projects/" + p + "/payloads/" + node + "/duplicate?allowDuplicate=true", null).expect(201);
         assertThat(copy.json().get("name").asString()).isEqualTo("NodeCopy");
         assertThat(copy.json().at("/fields/1/refPayloadId").asString()).as("self-reference points at the copy").isEqualTo(copy.id());
-        assertThat(post("/api/projects/" + p + "/payloads/" + node + "/duplicate", null).expect(201).json().get("name").asString())
+        assertThat(post("/api/projects/" + p + "/payloads/" + node + "/duplicate?allowDuplicate=true", null).expect(201).json().get("name").asString())
                 .isEqualTo("NodeCopy2");
     }
 

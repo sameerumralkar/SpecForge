@@ -4,16 +4,49 @@ import type { HelpBundle } from './types'
 export const BASE_HELP: HelpBundle = {
   screens: {
     home: {
-      title: 'Projects',
-      summary: 'Start here: open a project, or create one from scratch, from the sample, or from existing API files.',
+      title: 'Home',
+      summary: 'The landing page: pick a project, then jump straight to its Capabilities, Endpoints, Object inventory or Field inventory.',
       sections: [
         { heading: 'What you can do', items: [
-          'Add the sample: a complete Order Service with REST and Kafka endpoints, rules, error codes, inventories and capabilities.',
-          'Empty project: start from nothing, with a name and a base Java package.',
-          'Import from files: OpenAPI 3.0/3.1 or AsyncAPI 2.x/3.0 (YAML or JSON), or a SpecForge project export.',
+          'Project: choose the project the cards open. The page opens on the project you last had open.',
+          'Click a card to open that page of the project. Each card shows how much the project holds: capabilities and how many APIs are mapped, endpoints (REST and async), objects, and fields.',
+          'With no projects yet: add the Order Service sample, start an empty project, or import OpenAPI/AsyncAPI files or a SpecForge export.',
+          'Spec Builder, at the top left of every page, brings you back here.',
         ] },
       ],
-      guide: '§ 3 Create a project',
+      tips: ['Error codes, the API spec, generated code and diagrams are in the project\'s left menu.'],
+      guide: '§ 2 A quick tour, § 3 Create a project',
+    },
+    library: {
+      title: 'Shared library',
+      summary: 'One field inventory, object inventory and set of error codes for every project. Projects copy what they need from it.',
+      sections: [
+        { heading: 'What this is', items: [
+          'The library holds fields, objects and error codes, like a project\'s inventories, but for all projects at once. It has no endpoints and generates nothing.',
+          'It was first filled from the projects\' own inventories: the same item in several projects became one library item; different items with the same name were kept apart under numbered names.',
+        ] },
+        { heading: 'How projects use it', items: [
+          'In a project\'s Field inventory, Object inventory or Error codes: Add from library… copies items in. An object brings the objects it holds and the error codes its fields use. Items the project already has are reused, not copied twice.',
+          'The copies belong to the project: change them freely. Changing the library never changes a project, so a project\'s specs and code only change when you change the project.',
+          'A project\'s own item has an Add to library button. Items linked to the library show a Library tag.',
+          'In the library, each item says which projects use it.',
+        ] },
+      ],
+      tips: ['Keep shared building blocks (Money, Address, ids, amounts, common error codes) in the library, and project-specific ones in the project.'],
+      guide: '§ 5 Build objects and structures',
+    },
+    endpoints: {
+      title: 'Endpoints',
+      summary: 'All the project\'s endpoints on one page: REST routes and async channels, with their bodies, responses, processing rules and capabilities.',
+      sections: [
+        { heading: 'What you can do', items: [
+          'Click an endpoint\'s name to open it: its definition, request and response, processing rules, implementation and diagrams.',
+          'New endpoint: create a REST or async endpoint.',
+          'Show all endpoints, only REST, or only async; find by any word; sort by any column; download the list as CSV.',
+          'Capabilities says which capabilities an endpoint is linked to; "not mapped" means none yet.',
+        ] },
+      ],
+      guide: '§ 6 Create endpoints',
     },
     reports: {
       title: 'Reports',
@@ -398,6 +431,7 @@ export const BASE_HELP: HelpBundle = {
     'payloads to show': 'Objects: the payloads in the object inventory. Structures: requests, responses and messages. All: both.',
     'project on the map': 'The project whose capabilities, endpoints, objects and fields the map shows.',
     'find a capability': 'Type part of a name, code or path to find a capability at any level, L1 to L8. Choose one to open it in the tree and the radial.',
+    'find in the library': 'Show only the library items whose name or details contain these words.',
     'filter the first column': 'Show only the field names that contain these words.',
     'only fields with a linked object': 'On: show only fields that hold an object (an OBJECT field, or a list of objects). Off: every field.',
     'find in the guide': 'Show only the sections of the guide that mention these words.',
@@ -424,7 +458,8 @@ export const BASE_HELP: HelpBundle = {
     [/^resolution \d+$/, 'What applying does: create it as a new capability, merge it into an existing one (no second capability is made), or skip it with everything below.'],
     [/^merge target \d+$/, 'The existing capability this one merges into. Its children go below that capability; a missing code or description is filled in.'],
     [/^l\d name$/, 'What this level is called in your capability model, e.g. Domain, Capability or Process.'],
-    [/^find in (projects|endpoint|object|field)/, 'Show only the rows of this table that mention these words, in any column.'],
+    [/^choose .+/, 'Tick to copy this library item into the project.'],
+    [/^find in (projects|endpoint|object|field|all endpoints)/, 'Show only the rows of this table that mention these words, in any column.'],
     [/^(min|max) (length|items)$/, 'A length limit: characters for text, items for a list.'],
   ],
 }

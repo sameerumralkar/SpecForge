@@ -70,7 +70,7 @@ describe('Error codes', () => {
     await user.click(screen.getByRole('option', { name: 'DOWNSTREAM (503)' }))
     await user.type(screen.getByLabelText(/^Message/), 'Bank unavailable')
     await user.click(screen.getByRole('button', { name: 'Create' }))
-    await waitFor(() => expect(create).toHaveBeenCalledWith('p', expect.objectContaining({ code: 'PAY-020', category: 'DOWNSTREAM', message: 'Bank unavailable' })))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('p', expect.objectContaining({ code: 'PAY-020', category: 'DOWNSTREAM', message: 'Bank unavailable' }), false))
 
     // Linking opens straight after creating.
     const dialog = await screen.findByRole('dialog', { name: /Link PAY-020/ })

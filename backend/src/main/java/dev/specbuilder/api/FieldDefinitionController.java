@@ -32,14 +32,14 @@ public class FieldDefinitionController {
     }
 
     @PostMapping
-    public ResponseEntity<FieldDefinitionView> create(@PathVariable UUID projectId, @RequestBody FieldDto request) {
-        FieldDefinitionView view = definitions.create(projectId, request);
+    public ResponseEntity<FieldDefinitionView> create(@PathVariable UUID projectId, @RequestBody FieldDto request, @RequestParam(defaultValue = "false") boolean allowDuplicate) {
+        FieldDefinitionView view = definitions.create(projectId, request, allowDuplicate);
         return ResponseEntity.created(URI.create("/api/projects/" + projectId + "/field-definitions/" + view.id())).body(view);
     }
 
     @PutMapping("/{id}")
-    public FieldDefinitionView update(@PathVariable UUID projectId, @PathVariable UUID id, @RequestBody FieldDto request) {
-        return definitions.update(projectId, id, request);
+    public FieldDefinitionView update(@PathVariable UUID projectId, @PathVariable UUID id, @RequestBody FieldDto request, @RequestParam(defaultValue = "false") boolean allowDuplicate) {
+        return definitions.update(projectId, id, request, allowDuplicate);
     }
 
     /** Payload fields copied from the definition stay as they are. */

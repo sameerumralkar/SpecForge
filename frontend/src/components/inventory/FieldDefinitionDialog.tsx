@@ -1,3 +1,4 @@
+import { saveChecked } from '../../lib/duplicates'
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -53,7 +54,9 @@ function FieldDefinitionForm({ projectId, editing, initial, onClose, onSaved }: 
     setSaving(true)
     try {
       const body = { ...draft, name: draft.name.trim() }
-      const saved = editing ? await api.updateFieldDefinition(projectId, editing.id, body) : await api.createFieldDefinition(projectId, body)
+      const saved = await saveChecked((allow) => (editing
+        ? api.updateFieldDefinition(projectId, editing.id, body, allow)
+        : api.createFieldDefinition(projectId, body, allow)))
       await client.invalidateQueries({ queryKey: ['projects', projectId] })
       onSaved?.(saved)
       onClose()

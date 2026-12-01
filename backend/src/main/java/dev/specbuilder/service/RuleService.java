@@ -15,6 +15,8 @@ import dev.specbuilder.repository.PayloadRepository;
 import dev.specbuilder.domain.rule.TransformConfig;
 import dev.specbuilder.validation.IdentifierRules;
 import dev.specbuilder.validation.NotFoundException;
+import dev.specbuilder.validation.Duplicates;
+import dev.specbuilder.validation.Duplicates.Duplicate;
 import dev.specbuilder.validation.ValidationErrors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,9 +56,14 @@ public class RuleService {
     }
 
     public RuleView create(UUID projectId, UUID endpointId, RuleRequest request) {
+        return create(projectId, endpointId, request, true);
+    }
+
+    /** {@code allowDuplicate} false: refuse (409) a step that does exactly what another step of the endpoint does. */
+    public RuleView create(UUID projectId, UUID endpointId, RuleRequest request, boolean allowDuplicate) {
         Endpoint endpoint = endpointService.require(projectId, endpointId);
         ProcessingRule rule = new ProcessingRule(endpoint);
-        apply(endpoint, rule, request);
+        apply(endpoint, rule, request, allowDuplicate);
         int size = endpoint.getRules().size();
         int position = request.position() == null ? size : Math.clamp(request.position(), 0, size);
         endpoint.getRules().add(position, rule);
@@ -66,9 +73,13 @@ public class RuleService {
     }
 
     public RuleView update(UUID projectId, UUID endpointId, UUID ruleId, RuleRequest request) {
+        return update(projectId, endpointId, ruleId, request, true);
+    }
+
+    public RuleView update(UUID projectId, UUID endpointId, UUID ruleId, RuleRequest request, boolean allowDuplicate) {
         Endpoint endpoint = endpointService.require(projectId, endpointId);
         ProcessingRule rule = require(endpoint, ruleId);
-        apply(endpoint, rule, request);
+        apply(endpoint, rule, request, allowDuplicate);
         endpoint.getProject().touch();
         return view(endpoint, rule);
     }
@@ -97,7 +108,7 @@ public class RuleService {
         return chainView(endpoint);
     }
 
-    private void apply(Endpoint endpoint, ProcessingRule target, RuleRequest request) {
+    private void apply(Endpoint endpoint, ProcessingRule target, RuleRequest request, boolean allowDuplicate) {
         ValidationErrors errors = new ValidationErrors();
         if (request.type() == null) {
             errors.add("type", "is required");
@@ -108,9 +119,11 @@ public class RuleService {
         } else {
             errors.maxLength("name", name, 100);
             endpoint.getRules().stream()
-                    .filter(r -> r != target && r.getName().equalsIgnoreCase(name))
+                    .filter(r -> r != target && Duplicates.key(r.getName()).equals(Duplicates.key(name)))
                     .findFirst()
-                    .ifPresent(r -> errors.add("name", "another rule on this endpoint is already called '" + r.getName() + "'"));
+                    .ifPresent(r -> errors.add("name", r.getName().equalsIgnoreCase(name)
+                            ? "another rule on this endpoint is already called '" + r.getName() + "'"
+                            : "is the same name as '" + r.getName() + "' (names may not differ only in letter case, spaces, '_' or '-')"));
         }
         String condition = ValidationErrors.trimToNull(request.condition());
         errors.maxLength("condition", condition, 500);
@@ -138,13 +151,27 @@ public class RuleService {
         errorCodes.checkIds(endpoint.getProject().getId(), request.errorCodeIds(), "errorCodeIds", errors);
         errors.throwIfAny();
 
+        // Look-alikes: another step of this endpoint of the same type, with the same settings and condition.
+        String config_ = codec.write(config);
+        String step = request.type() + "|" + Duplicates.text(condition) + "|" + config_;
+        boolean changed = target.getType() == null
+                || !step.equals(target.getType() + "|" + Duplicates.text(target.getCondition()) + "|" + target.getConfig());
+        if (changed) {
+            List<Duplicate> same = endpoint.getRules().stream()
+                    .filter(r -> r != target && step.equals(r.getType() + "|" + Duplicates.text(r.getCondition()) + "|" + r.getConfig()))
+                    .map(r -> new Duplicate("config", "does exactly what step " + (r.getOrdinal() + 1) + " '" + r.getName() + "' does",
+                            r.getId(), r.getName()))
+                    .toList();
+            Duplicates.refuseUnlessAllowed("Rule " + name, same, allowDuplicate);
+        }
+
         if (request.errorCodeIds() != null) {
             target.setErrorCodeIds(request.errorCodeIds());
         }
         target.setType(request.type());
         target.setName(name);
         target.setCondition(condition);
-        target.setConfig(codec.write(config));
+        target.setConfig(config_);
     }
 
     private ProcessingRule require(Endpoint endpoint, UUID ruleId) {

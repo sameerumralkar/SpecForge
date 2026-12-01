@@ -5,6 +5,7 @@ import { ThemeProvider } from '@mui/material'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { theme } from '../theme'
 import type { Meta } from '../api/types'
+import { DuplicateDialogHost } from '../components/DuplicateDialogHost'
 
 export const META: Meta = {
   fieldTypes: ['STRING', 'INTEGER', 'LONG', 'NUMBER', 'DECIMAL', 'BOOLEAN', 'DATE', 'DATE_TIME', 'UUID', 'OBJECT', 'ARRAY'],
@@ -41,6 +42,7 @@ export function renderWithProviders(ui: ReactNode, seed: [readonly unknown[], un
       <QueryClientProvider client={client}>
         <ThemeProvider theme={theme}>
           <RouterProvider router={router} />
+          <DuplicateDialogHost />
         </ThemeProvider>
       </QueryClientProvider>,
     ),

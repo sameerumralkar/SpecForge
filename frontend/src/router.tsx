@@ -14,6 +14,7 @@ import { CapabilitiesPage } from './pages/CapabilitiesPage'
 import { CapabilityImportPage } from './pages/CapabilityImportPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { CapabilityMapPage } from './pages/CapabilityMapPage'
+import { EndpointsPage } from './pages/EndpointsPage'
 
 export const routes = [
   {
@@ -29,6 +30,7 @@ export const routes = [
         element: <ProjectLayout />,
         children: [
           { index: true, element: <ProjectPage /> },
+          { path: 'endpoints', element: <EndpointsPage /> },
           { path: 'endpoints/:endpointId/:tab?', element: <EndpointPage /> },
           { path: 'payloads/:payloadId', element: <PayloadPage /> },
           { path: 'inventory', element: <InventoryPage /> },

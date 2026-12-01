@@ -31,7 +31,7 @@ class PayloadRoleApiTest extends ApiTestSupport {
         assertThat(names(get(base + "?role=OBJECT").expect(200).json())).containsExactly("Money");
         assertThat(names(get(base + "?role=STRUCTURE").expect(200).json())).containsExactly("OrderRequest");
         assertThat(names(get(base).expect(200).json())).containsExactly("Money", "OrderRequest");
-        assertThat(post(base + "/" + money + "/duplicate", null).expect(201).json().get("role").asString()).isEqualTo("OBJECT");
+        assertThat(post(base + "/" + money + "/duplicate?allowDuplicate=true", null).expect(201).json().get("role").asString()).isEqualTo("OBJECT");
         assertThat(get("/api/meta").json().get("payloadRoles").toString()).contains("OBJECT", "STRUCTURE");
     }
 

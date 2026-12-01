@@ -1,3 +1,4 @@
+import { saveChecked } from '../lib/duplicates'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { Box, Chip, CircularProgress, IconButton, Stack, Tooltip, Typography } from '@mui/material'
@@ -43,7 +44,7 @@ function PayloadPageContent({ projectId, payload, payloads }: { projectId: strin
   const save = async () => {
     setSaving(true)
     try {
-      const updated = await api.updatePayload(projectId, payload.id, draft)
+      const updated = await saveChecked((allow) => api.updatePayload(projectId, payload.id, draft, allow))
       saved(toPayloadRequest(updated))
       setError(null)
       await refresh(projectId)
@@ -55,9 +56,13 @@ function PayloadPageContent({ projectId, payload, payloads }: { projectId: strin
   }
 
   const duplicate = async () => {
-    const copy = await api.duplicatePayload(projectId, payload.id)
-    await refresh(projectId)
-    navigate(`/projects/${projectId}/payloads/${copy.id}`)
+    try {
+      const copy = await saveChecked((allow) => api.duplicatePayload(projectId, payload.id, allow))
+      await refresh(projectId)
+      navigate(`/projects/${projectId}/payloads/${copy.id}`)
+    } catch (e) {
+      setError(e)
+    }
   }
 
   const remove = async () => {

@@ -27,6 +27,9 @@ export const useReport = <R extends ReportId>(report: R, projectId?: string, ena
 export const useCapabilityMap = (projectId: string | undefined) =>
   useQuery({ queryKey: ['reports', 'map', projectId ?? ''], queryFn: () => api.capabilityMap(projectId!), enabled: !!projectId, staleTime: 0 })
 
+/** The shared library: its project id, counts and uses. */
+export const useLibrary = () => useQuery({ queryKey: ['library'], queryFn: api.library })
+
 export const useMeta = () => useQuery({ queryKey: keys.meta, queryFn: api.meta, staleTime: Infinity })
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: api.projects })
 export const useProject = (id: string) => useQuery({ queryKey: keys.project(id), queryFn: () => api.project(id) })

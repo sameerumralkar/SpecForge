@@ -47,8 +47,13 @@ survive restarts. To use PostgreSQL instead, run `docker compose up -d` and star
 
 ## 2. A quick tour
 
+- **Home** (click **Spec Builder** at the top left): pick a project, then a quick-access card opens its
+  **Capabilities**, **Endpoints**, **Object inventory** or **Field inventory**. Each card shows how much the
+  project holds. Home opens on the project you last had open.
 - **Top bar:**
   - the **project picker**;
+  - **Shared library**, the field inventory, object inventory and error codes every project can use (see
+    [The shared library](#the-shared-library));
   - **Preview**, which opens the generated spec, code or diagrams beside the editor;
   - **Generate**, which downloads specs, code or diagrams as a zip;
   - **Capability map**, one project's capabilities, endpoints, objects and fields, to click through down and up
@@ -161,7 +166,54 @@ inventory page. In the payload editor:
 lists the uses so you can change them first. On the Object inventory page you can also move a payload
 between the inventory and the structures.
 
+### The shared library
+
+The **Shared library** (top bar) holds one field inventory, object inventory and set of error codes for every
+project. It works like a project's inventories, with the same editors, checks and duplicate checks, but it has
+no endpoints and generates nothing. Its **Library overview** shows what it holds.
+
+- **Use library items in a project:** on the project's **Field inventory**, **Object inventory** or **Error
+  codes** page, choose **Add from library…**, tick what you need, and choose **Copy into the project**.
+  - An object brings the objects it holds and the error codes its fields use.
+  - Items the project already has, with the same name and content, are reused, not copied twice.
+  - A different item with the same name is copied under a numbered name (`Money2`), and the result says so.
+- **The copies are the project's own:** change them freely. Changing the library never changes a project, so a
+  project's specs and code only change when you change the project.
+- **Add a project's item to the library:** its **Add to library** button (a book with a +). Items linked to the
+  library show a **Library** tag.
+- **Where each item is used:** in the library, each item says **Used in N projects** (hover for their names).
+- **Deleting** a library item leaves the projects' copies alone; they just lose their **Library** tag.
+
+The library was first filled from your projects' own inventories. The same item in several projects became one
+library item, and different items with the same name were kept apart under numbered names. The **Library
+overview** says what happened.
+
+### Duplicate checks
+
+SpecForge stops you making the same thing twice:
+
+- **Refused outright:** names that differ only in letter case, spaces, `_` or `-`, for objects, inventory
+  fields and the steps of an endpoint (`customerId` and `customer_id`). The same goes for error codes that
+  differ only in `-`, `_` or `.` (`PAY-001` and `PAY_001`).
+- **Look-alikes, which ask first:** a **Possible duplicate** window lists what the new or changed item looks
+  like, and offers **Go back and change it** or **Save anyway**.
+  - **Objects** with exactly the same fields as another object (order and letter case aside), including
+    **Duplicate** on an object.
+  - **Inventory fields** with the same type and checks as another, under a different name. Plain fields with
+    no checks aren't compared.
+  - **Processing rules** that do exactly what another step of the same endpoint does: same type, settings and
+    condition.
+  - **Error codes** whose message another code already has (letter case, spacing and closing punctuation
+    aside).
+
+  You're only asked when the content is new or changed: renaming something you already saved anyway doesn't
+  ask again. Imports and copies from the library aren't asked.
+
 ## 6. Create endpoints
+
+The **Endpoints** page (left menu, or the **Endpoints** card on Home) lists all the project's endpoints: route
+or channel, bodies, responses, rule count and capabilities. Sort, filter by REST or async, find, or download as
+CSV; click a name to open it, or choose **New endpoint**.
 
 Choose **+** next to **Endpoints**. An endpoint is either **REST** (an HTTP operation) or **async** (a
 message sent to or received from a channel). The endpoint editor has five tabs.

@@ -52,7 +52,7 @@ describe('Object inventory', () => {
       [[['projects', 'p', 'payloads'], [money, request, payer]]], '/projects/p/inventory')
 
     await user.click(screen.getByRole('button', { name: 'Move Payer into the inventory' }))
-    await waitFor(() => expect(update).toHaveBeenCalledWith('p', 'y', expect.objectContaining({ name: 'Payer', role: 'OBJECT' })))
+    await waitFor(() => expect(update).toHaveBeenCalledWith('p', 'y', expect.objectContaining({ name: 'Payer', role: 'OBJECT' }), false))
 
     expect(await within(await screen.findByRole('table', { name: 'Inventory objects' })).findByText('Payer')).toBeInTheDocument()
     await screen.findByText('1 place: PaymentRequest')

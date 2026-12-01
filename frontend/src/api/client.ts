@@ -1,8 +1,16 @@
 import type {
   Endpoint, EndpointRequest, Meta, Payload, PayloadRequest, PayloadUsage, Project, ProjectRequest,
   CodeView, DiagramsView, ErrorCode, Field, FieldDefinition, ErrorCodeRequest, ErrorLink, GenerationDiff, ImportResult, Rule, RuleChain, RuleRequest, Snapshot, SnapshotKind, SpecsView,
-  Capability, CapabilityApi, CapabilityRequest, CapabilityImport, CapabilityImportItem, ImportNode, ReportData, ReportId, CapabilityMap,
+  Capability, CapabilityApi, CapabilityRequest, CapabilityImport, CapabilityImportItem, ImportNode, ReportData, ReportId, CapabilityMap, LibraryView, LibrarySelection, CopyResult,
 } from './types'
+
+/** What a new or changed item looks like a copy of. */
+export interface Duplicate {
+  field: string
+  message: string
+  existingId: string | null
+  existingName: string | null
+}
 
 export interface FieldError {
   field: string
@@ -14,12 +22,15 @@ export class ApiError extends Error {
   readonly status: number
   readonly errors: FieldError[]
   readonly usages: PayloadUsage[]
+  /** A save that looks like a copy of something already there (409): resend with allowDuplicate to save anyway. */
+  readonly duplicates: Duplicate[]
 
-  constructor(status: number, message: string, errors: FieldError[] = [], usages: PayloadUsage[] = []) {
+  constructor(status: number, message: string, errors: FieldError[] = [], usages: PayloadUsage[] = [], duplicates: Duplicate[] = []) {
     super(message)
     this.status = status
     this.errors = errors
     this.usages = usages
+    this.duplicates = duplicates
   }
 
   /** Messages for one field path, e.g. "fields[2].name" or "config.checks[0].value". */
@@ -46,14 +57,22 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   const text = await response.text()
   const json = text ? JSON.parse(text) : undefined
   if (!response.ok) {
-    throw new ApiError(response.status, json?.detail ?? `Request failed (${response.status})`, json?.errors ?? [], json?.usages ?? [])
+    throw new ApiError(response.status, json?.detail ?? `Request failed (${response.status})`, json?.errors ?? [], json?.usages ?? [], json?.duplicates ?? [])
   }
   return json as T
 }
 
 const p = (projectId: string) => `/api/projects/${projectId}`
+/** ?allowDuplicate=true: the person saw the look-alike warning and saves anyway. */
+const dup = (allow?: boolean) => (allow ? '?allowDuplicate=true' : '')
 
 export const api = {
+  /** The shared library: its project id, counts and where each item is used. */
+  library: () => request<LibraryView>('GET', '/api/library'),
+  /** Copies library items into a project (an object brings the objects it holds and its error codes). */
+  useFromLibrary: (projectId: string, selection: LibrarySelection) => request<CopyResult>('POST', `${p(projectId)}/library/use`, selection),
+  /** Adds project items to the shared library. */
+  addToLibrary: (projectId: string, selection: LibrarySelection) => request<CopyResult>('POST', `${p(projectId)}/library/publish`, selection),
   /** One project's capabilities, endpoints, rules, objects and fields, linked. */
   capabilityMap: (projectId: string) => request<CapabilityMap>('GET', `/api/reports/map?projectId=${encodeURIComponent(projectId)}`),
   /** A report across every project, or one project. */
@@ -70,11 +89,11 @@ export const api = {
   createSampleProject: () => request<Project>('POST', '/api/projects/samples/order-service'),
 
   payloads: (projectId: string) => request<Payload[]>('GET', `${p(projectId)}/payloads`),
-  createPayload: (projectId: string, body: PayloadRequest) => request<Payload>('POST', `${p(projectId)}/payloads`, body),
-  updatePayload: (projectId: string, id: string, body: PayloadRequest) =>
-    request<Payload>('PUT', `${p(projectId)}/payloads/${id}`, body),
+  createPayload: (projectId: string, body: PayloadRequest, allowDuplicate?: boolean) => request<Payload>('POST', `${p(projectId)}/payloads${dup(allowDuplicate)}`, body),
+  updatePayload: (projectId: string, id: string, body: PayloadRequest, allowDuplicate?: boolean) =>
+    request<Payload>('PUT', `${p(projectId)}/payloads/${id}${dup(allowDuplicate)}`, body),
   deletePayload: (projectId: string, id: string) => request<void>('DELETE', `${p(projectId)}/payloads/${id}`),
-  duplicatePayload: (projectId: string, id: string) => request<Payload>('POST', `${p(projectId)}/payloads/${id}/duplicate`),
+  duplicatePayload: (projectId: string, id: string, allowDuplicate?: boolean) => request<Payload>('POST', `${p(projectId)}/payloads/${id}/duplicate${dup(allowDuplicate)}`),
   payloadUsages: (projectId: string, id: string) => request<PayloadUsage[]>('GET', `${p(projectId)}/payloads/${id}/usages`),
 
   capabilityLevels: (projectId: string) => request<{ levels: string[] }>('GET', `${p(projectId)}/capability-levels`),
@@ -99,14 +118,14 @@ export const api = {
   setEndpointCapabilities: (projectId: string, endpointId: string, ids: string[]) =>
     request<Capability[]>('PUT', `${p(projectId)}/endpoints/${endpointId}/capabilities`, { ids }),
   fieldDefinitions: (projectId: string) => request<FieldDefinition[]>('GET', `${p(projectId)}/field-definitions`),
-  createFieldDefinition: (projectId: string, body: Field) => request<FieldDefinition>('POST', `${p(projectId)}/field-definitions`, body),
-  updateFieldDefinition: (projectId: string, id: string, body: Field) =>
-    request<FieldDefinition>('PUT', `${p(projectId)}/field-definitions/${id}`, body),
+  createFieldDefinition: (projectId: string, body: Field, allowDuplicate?: boolean) => request<FieldDefinition>('POST', `${p(projectId)}/field-definitions${dup(allowDuplicate)}`, body),
+  updateFieldDefinition: (projectId: string, id: string, body: Field, allowDuplicate?: boolean) =>
+    request<FieldDefinition>('PUT', `${p(projectId)}/field-definitions/${id}${dup(allowDuplicate)}`, body),
   deleteFieldDefinition: (projectId: string, id: string) => request<void>('DELETE', `${p(projectId)}/field-definitions/${id}`),
   errorCodes: (projectId: string) => request<ErrorCode[]>('GET', `${p(projectId)}/error-codes`),
-  createErrorCode: (projectId: string, body: ErrorCodeRequest) => request<ErrorCode>('POST', `${p(projectId)}/error-codes`, body),
-  updateErrorCode: (projectId: string, id: string, body: ErrorCodeRequest) =>
-    request<ErrorCode>('PUT', `${p(projectId)}/error-codes/${id}`, body),
+  createErrorCode: (projectId: string, body: ErrorCodeRequest, allowDuplicate?: boolean) => request<ErrorCode>('POST', `${p(projectId)}/error-codes${dup(allowDuplicate)}`, body),
+  updateErrorCode: (projectId: string, id: string, body: ErrorCodeRequest, allowDuplicate?: boolean) =>
+    request<ErrorCode>('PUT', `${p(projectId)}/error-codes/${id}${dup(allowDuplicate)}`, body),
   deleteErrorCode: (projectId: string, id: string) => request<void>('DELETE', `${p(projectId)}/error-codes/${id}`),
   setErrorCodeLinks: (projectId: string, id: string, links: ErrorLink[]) =>
     request<ErrorCode>('PUT', `${p(projectId)}/error-codes/${id}/links`, { links }),
@@ -120,10 +139,10 @@ export const api = {
 
   ruleChain: (projectId: string, endpointId: string) =>
     request<RuleChain>('GET', `${p(projectId)}/endpoints/${endpointId}/rules`),
-  createRule: (projectId: string, endpointId: string, body: RuleRequest) =>
-    request<Rule>('POST', `${p(projectId)}/endpoints/${endpointId}/rules`, body),
-  updateRule: (projectId: string, endpointId: string, ruleId: string, body: RuleRequest) =>
-    request<Rule>('PUT', `${p(projectId)}/endpoints/${endpointId}/rules/${ruleId}`, body),
+  createRule: (projectId: string, endpointId: string, body: RuleRequest, allowDuplicate?: boolean) =>
+    request<Rule>('POST', `${p(projectId)}/endpoints/${endpointId}/rules${dup(allowDuplicate)}`, body),
+  updateRule: (projectId: string, endpointId: string, ruleId: string, body: RuleRequest, allowDuplicate?: boolean) =>
+    request<Rule>('PUT', `${p(projectId)}/endpoints/${endpointId}/rules/${ruleId}${dup(allowDuplicate)}`, body),
   deleteRule: (projectId: string, endpointId: string, ruleId: string) =>
     request<void>('DELETE', `${p(projectId)}/endpoints/${endpointId}/rules/${ruleId}`),
   reorderRules: (projectId: string, endpointId: string, ruleIds: string[]) =>

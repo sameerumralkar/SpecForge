@@ -1,3 +1,5 @@
+import { LibraryControls, LibraryMark, LibraryNotice } from '../components/library/LibraryControls'
+import { saveChecked } from '../lib/duplicates'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import {
@@ -44,7 +46,7 @@ export function InventoryPage() {
   })
   const usagesOf = (id: string) => usages[all.findIndex((p) => p.id === id)]?.data
 
-  if (payloads.error) return <Box sx={{ p: 3 }}><ErrorSummary error={payloads.error} /></Box>
+  if (payloads.error && !payloads.data) return <Box sx={{ p: 3 }}><ErrorSummary error={payloads.error} /></Box>
   if (!payloads.data) return <CircularProgress sx={{ m: 4 }} />
 
   const q = query.trim().toLowerCase()
@@ -61,8 +63,8 @@ export function InventoryPage() {
       setError(e)
     }
   }
-  const duplicate = (p: Payload) => run(async () => open(await api.duplicatePayload(projectId!, p.id)))
-  const setRole = (p: Payload, role: PayloadRole) => run(() => api.updatePayload(projectId!, p.id, { ...toPayloadRequest(p), role }))
+  const duplicate = (p: Payload) => run(async () => open(await saveChecked((allow) => api.duplicatePayload(projectId!, p.id, allow))))
+  const setRole = (p: Payload, role: PayloadRole) => run(() => saveChecked((allow) => api.updatePayload(projectId!, p.id, { ...toPayloadRequest(p), role }, allow)))
   const remove = async (p: Payload) => {
     setConfirm(null)
     try {
@@ -122,6 +124,7 @@ export function InventoryPage() {
                     </Tooltip>}
               </TableCell>
               <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                {role === 'OBJECT' && <LibraryMark projectId={projectId!} kind="objects" id={p.id} name={p.name} libraryId={p.libraryId} />}
                 <Tooltip title="Edit"><IconButton size="small" aria-label={`Edit ${p.name}`} onClick={() => open(p)}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip>
                 <Tooltip title="Duplicate"><IconButton size="small" aria-label={`Duplicate ${p.name}`} onClick={() => duplicate(p)}><ContentCopyIcon fontSize="small" /></IconButton></Tooltip>
                 {role === 'OBJECT'
@@ -150,8 +153,10 @@ export function InventoryPage() {
         </Box>
         <TextField size="small" fullWidth={false} sx={{ width: 260, flexShrink: 0 }} placeholder="Find by name or field" value={query} onChange={(e) => setQuery(e.target.value)}
           slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
+        <LibraryControls projectId={projectId!} kind="objects" />
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)} sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}>New object</Button>
       </Stack>
+      <LibraryNotice projectId={projectId!} />
       <ErrorSummary error={error} />
       <Card variant="outlined" sx={{ mb: 3 }}>
         <CardHeader title={`Objects (${objects.length})`} slotProps={{ title: { variant: 'subtitle1' } }} />

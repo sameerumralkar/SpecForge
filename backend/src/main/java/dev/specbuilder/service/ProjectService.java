@@ -39,7 +39,7 @@ public class ProjectService {
 
     @Transactional(readOnly = true)
     public List<ProjectView> list() {
-        return projects.findAllByOrderByNameAsc().stream().map(this::view).toList();
+        return projects.findByLibraryFalseOrderByNameAsc().stream().map(this::view).toList();
     }
 
     @Transactional(readOnly = true)
@@ -56,6 +56,9 @@ public class ProjectService {
 
     public ProjectView update(UUID id, ProjectRequest request) {
         Project project = require(id);
+        if (project.isLibrary()) {
+            throw ValidationErrors.single("name", "the shared library's settings can't be changed");
+        }
         apply(project, request, false);
         project.touch();
         return view(project);
@@ -63,7 +66,9 @@ public class ProjectService {
 
     /** Deletes the project and everything in it. */
     public void delete(UUID id) {
-        require(id);
+        if (require(id).isLibrary()) {
+            throw ValidationErrors.single("id", "the shared library can't be deleted; delete its items instead");
+        }
         em.flush();
         // Clear payload-to-payload references first so the cascading delete never trips over them.
         String inProject = "(select id from payload where project_id = :id)";

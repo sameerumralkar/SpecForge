@@ -1,9 +1,11 @@
+import { DuplicateCancelled } from '../lib/duplicates'
 import { Alert, AlertTitle } from '@mui/material'
 import { ApiError } from '../api/client'
 
 /** Lists every problem the server reported, so nothing is missed even if a field isn't on screen. */
 export function ErrorSummary({ error, title }: { error: unknown; title?: string }) {
-  if (!error) return null
+  // Someone was warned about a look-alike and chose not to save: nothing went wrong.
+  if (!error || error instanceof DuplicateCancelled) return null
   if (!(error instanceof ApiError) || error.errors.length === 0) {
     return (
       <Alert severity="error" sx={{ mb: 2 }}>

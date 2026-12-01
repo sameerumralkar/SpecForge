@@ -14,13 +14,13 @@ final class Views {
 
     static ProjectView project(Project p, long payloadCount, long endpointCount) {
         return new ProjectView(p.getId(), p.getName(), p.getBasePackage(), p.getVersion(), p.getDescription(),
-                p.getDefaultImplementationStyle(), p.isAllowCircularReferences(), payloadCount, endpointCount,
+                p.getDefaultImplementationStyle(), p.isAllowCircularReferences(), p.isLibrary(), payloadCount, endpointCount,
                 p.getCreatedAt(), p.getUpdatedAt());
     }
 
     static PayloadView payload(Payload p) {
         return new PayloadView(p.getId(), p.getProject().getId(), p.getName(), p.getDescription(), p.getExample(),
-                p.getFields().stream().map(Views::field).toList(), p.getRole());
+                p.getFields().stream().map(Views::field).toList(), p.getRole(), p.getLibraryId());
     }
 
     static FieldDto field(PayloadField f) {

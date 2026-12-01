@@ -42,8 +42,8 @@ cd frontend && npm install && npm run dev  # UI on http://localhost:5173 (calls 
 Tests:
 
 ```bash
-cd backend && mvn test        # 159 tests; see the notes below
-cd frontend && npm test       # 87 component and unit tests (Vitest + Testing Library)
+cd backend && mvn test        # 169 tests; see the notes below
+cd frontend && npm test       # 107 component and unit tests (Vitest + Testing Library)
 ```
 
 - The PostgreSQL test needs Docker, and is skipped without it.
@@ -103,6 +103,22 @@ Field paths use dots for nested objects and `[]` for array items, e.g. `items[].
 can also refer to an endpoint parameter, e.g. `orderId` on `GET /orders/{orderId}`.
 
 ## The editor
+
+- **Home** (`/`): a project picker and quick-access cards for **Capabilities**, **Endpoints**, **Object
+  inventory** and **Field inventory**, with the project's counts; it opens on the last project used.
+- **Endpoints** page (`/projects/{id}/endpoints`): every endpoint in one sortable, searchable table, with CSV
+  download and **New endpoint**.
+- **Shared library** (top bar): one field inventory, object inventory and set of error codes for all
+  projects. It is a hidden project (`is_library`), so the usual pages, checks and APIs work on it; it is left
+  out of project lists, reports and the capability map, and can't be renamed or deleted. Projects copy items
+  in (**Add from library…**: an object brings the objects it holds and its error codes; same name and content
+  is reused, a different one with that name gets a numbered name) and add their own (**Add to library**).
+  Every copy keeps `libraryId`, the library item it came from or went to, so the library shows where each
+  item is used; deleting a library item clears the links. Copying never changes the source, so a project's
+  specs and code only change when the project does. On the first start with this version, every project's
+  objects, field inventory and error codes were added to the library, merging identical ones
+  (`LibraryInitializer`). API: `GET /api/library`, `POST /api/projects/{id}/library/use` and
+  `…/library/publish` with `{objectIds, fieldIds, errorCodeIds}`, answering `{created, reused, renamed}`.
 
 - **Sidebar:** the menu below, endpoints grouped by their first tag (REST) or by channel
   (async), and payloads split into inventory objects and structures. Each item's ⋮ menu has Duplicate and Delete.
@@ -483,6 +499,17 @@ All under `/api`. Errors are RFC 9457 problem documents. A `400` lists every pro
 | `GET /meta` | every enum's values, for building the editor's drop-downs |
 
 ### What is validated
+
+- **Duplicates.** Names that differ only in letter case, spaces, `_` or `-` count as the same name (payloads,
+  inventory fields, rule names in an endpoint), as do error codes that differ only in `-`, `_` or `.`: refused
+  with 400. Look-alikes answer **409 Possible duplicate** with `duplicates: [{field, message, existingId,
+  existingName}]` unless the request has `?allowDuplicate=true`:
+  - a payload with exactly the same fields as another (also `POST …/payloads/{id}/duplicate`);
+  - an inventory field with the same type and checks as another (fields without checks aren't compared);
+  - a rule with the same type, config and condition as another step of the endpoint;
+  - an error code with the same message as another.
+
+  Only new or changed content is checked; imports, the sample and library copies skip the look-alike checks.
 
 - **Names that become Java code** are valid Java names: payloads are UpperCamelCase, endpoints
   lowerCamelCase, and fields are identifiers. Java keywords and class names the generated code relies on

@@ -1,3 +1,5 @@
+import { LibraryControls, LibraryMark, LibraryNotice } from '../components/library/LibraryControls'
+import { saveChecked } from '../lib/duplicates'
 import { useState } from 'react'
 import { useParams } from 'react-router'
 import {
@@ -35,7 +37,7 @@ export function FieldInventoryPage() {
   const [deleting, setDeleting] = useState<FieldDefinition | null>(null)
   const [error, setError] = useState<unknown>(null)
 
-  if (definitions.error) return <Box sx={{ p: 3 }}><ErrorSummary error={definitions.error} /></Box>
+  if (definitions.error && !definitions.data) return <Box sx={{ p: 3 }}><ErrorSummary error={definitions.error} /></Box>
   if (!definitions.data) return <CircularProgress sx={{ m: 4 }} />
 
   const all = definitions.data
@@ -47,7 +49,7 @@ export function FieldInventoryPage() {
     try {
       setError(null)
       const name = freeFieldName(`${d.field.name}Copy`, all.map((x) => x.field.name))
-      setEditing(await api.createFieldDefinition(projectId!, { ...d.field, name }))
+      setEditing(await saveChecked((allow) => api.createFieldDefinition(projectId!, { ...d.field, name }, allow)))
       await refresh(projectId!)
     } catch (e) {
       setError(e)
@@ -79,8 +81,10 @@ export function FieldInventoryPage() {
         </Box>
         <TextField size="small" sx={{ width: 260, flexShrink: 0 }} placeholder="Find a field" value={query} onChange={(e) => setQuery(e.target.value)}
           slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
+        <LibraryControls projectId={projectId!} kind="fields" />
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)} sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}>New field</Button>
       </Stack>
+      <LibraryNotice projectId={projectId!} />
       <ErrorSummary error={error} />
       <Card variant="outlined">
         <Table size="small" aria-label="Field inventory">
@@ -124,6 +128,7 @@ export function FieldInventoryPage() {
                       </Tooltip>}
                 </TableCell>
                 <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                  <LibraryMark projectId={projectId!} kind="fields" id={d.id} name={d.field.name} libraryId={d.libraryId} />
                   <Tooltip title="Edit"><IconButton size="small" aria-label={`Edit ${d.field.name}`} onClick={() => setEditing(d)}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip>
                   <Tooltip title="Duplicate"><IconButton size="small" aria-label={`Duplicate ${d.field.name}`} onClick={() => duplicate(d)}><ContentCopyIcon fontSize="small" /></IconButton></Tooltip>
                   <Tooltip title="Delete"><IconButton size="small" aria-label={`Delete ${d.field.name}`} onClick={() => setDeleting(d)}><DeleteOutlinedIcon fontSize="small" /></IconButton></Tooltip>

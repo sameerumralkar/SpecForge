@@ -1,3 +1,4 @@
+import { saveChecked } from '../../lib/duplicates'
 import { useState } from 'react'
 import { useParams } from 'react-router'
 import {
@@ -74,7 +75,9 @@ function ErrorCodeForm({ projectId, editing, onClose, onSaved }: {
     setSaving(true)
     try {
       const body = { ...draft, code: draft.code.trim().toUpperCase(), description: draft.description || null }
-      const saved = editing ? await api.updateErrorCode(projectId, editing.id, body) : await api.createErrorCode(projectId, body)
+      const saved = await saveChecked((allow) => (editing
+        ? api.updateErrorCode(projectId, editing.id, body, allow)
+        : api.createErrorCode(projectId, body, allow)))
       await client.invalidateQueries({ queryKey: ['projects', projectId] })
       onSaved?.(saved)
       onClose()

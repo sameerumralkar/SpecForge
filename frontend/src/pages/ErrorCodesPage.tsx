@@ -1,3 +1,4 @@
+import { LibraryControls, LibraryMark, LibraryNotice } from '../components/library/LibraryControls'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import {
@@ -37,7 +38,7 @@ export function ErrorCodesPage() {
   const [deleting, setDeleting] = useState<ErrorCode | null>(null)
   const [error, setError] = useState<unknown>(null)
 
-  if (codes.error) return <Box sx={{ p: 3 }}><ErrorSummary error={codes.error} /></Box>
+  if (codes.error && !codes.data) return <Box sx={{ p: 3 }}><ErrorSummary error={codes.error} /></Box>
   if (!codes.data) return <CircularProgress sx={{ m: 4 }} />
 
   const q = query.trim().toLowerCase()
@@ -78,8 +79,10 @@ export function ErrorCodesPage() {
         <TextField size="small" fullWidth={false} sx={{ width: 260, flexShrink: 0 }} placeholder="Find a code, message or link" value={query}
           onChange={(e) => setQuery(e.target.value)}
           slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }} />
+        <LibraryControls projectId={projectId!} kind="codes" />
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)} sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}>New error code</Button>
       </Stack>
+      <LibraryNotice projectId={projectId!} />
       <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap', mb: 2 }} aria-label="Filter by category">
         <Chip label={`All (${codes.data.length})`} color={category ? 'default' : 'primary'} onClick={() => setCategory(null)} />
         {categories.filter((c) => counts.has(c.category)).map((c) => (
@@ -132,6 +135,7 @@ export function ErrorCodesPage() {
                       </Stack>}
                 </TableCell>
                 <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                  <LibraryMark projectId={projectId!} kind="codes" id={c.id} name={c.code} libraryId={c.libraryId} />
                   <Tooltip title="Link to fields and rules"><IconButton size="small" aria-label={`Link ${c.code}`} onClick={() => setLinking(c)}><AddLinkIcon fontSize="small" /></IconButton></Tooltip>
                   <Tooltip title="Edit"><IconButton size="small" aria-label={`Edit ${c.code}`} onClick={() => setEditing(c)}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip>
                   <Tooltip title="Delete"><IconButton size="small" aria-label={`Delete ${c.code}`} onClick={() => setDeleting(c)}><DeleteOutlinedIcon fontSize="small" /></IconButton></Tooltip>

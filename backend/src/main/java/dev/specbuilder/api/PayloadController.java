@@ -34,13 +34,13 @@ public class PayloadController {
     }
 
     @PostMapping
-    public ResponseEntity<PayloadView> create(@PathVariable UUID projectId, @RequestBody PayloadRequest request) {
-        return created(payloads.create(projectId, request));
+    public ResponseEntity<PayloadView> create(@PathVariable UUID projectId, @RequestBody PayloadRequest request, @RequestParam(defaultValue = "false") boolean allowDuplicate) {
+        return created(payloads.create(projectId, request, allowDuplicate));
     }
 
     @PutMapping("/{id}")
-    public PayloadView update(@PathVariable UUID projectId, @PathVariable UUID id, @RequestBody PayloadRequest request) {
-        return payloads.update(projectId, id, request);
+    public PayloadView update(@PathVariable UUID projectId, @PathVariable UUID id, @RequestBody PayloadRequest request, @RequestParam(defaultValue = "false") boolean allowDuplicate) {
+        return payloads.update(projectId, id, request, allowDuplicate);
     }
 
     /** 409 with the list of usages while anything still refers to the payload. */
@@ -51,8 +51,8 @@ public class PayloadController {
     }
 
     @PostMapping("/{id}/duplicate")
-    public ResponseEntity<PayloadView> duplicate(@PathVariable UUID projectId, @PathVariable UUID id) {
-        return created(payloads.duplicate(projectId, id));
+    public ResponseEntity<PayloadView> duplicate(@PathVariable UUID projectId, @PathVariable UUID id, @RequestParam(defaultValue = "false") boolean allowDuplicate) {
+        return created(payloads.duplicate(projectId, id, allowDuplicate));
     }
 
     @GetMapping("/{id}/usages")

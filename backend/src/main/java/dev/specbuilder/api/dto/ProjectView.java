@@ -13,6 +13,7 @@ public record ProjectView(
         String description,
         ImplementationStyle defaultImplementationStyle,
         boolean allowCircularReferences,
+        boolean library,
         long payloadCount,
         long endpointCount,
         Instant createdAt,

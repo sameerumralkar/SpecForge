@@ -1,19 +1,22 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Outlet, useLocation, useMatch, useParams } from 'react-router'
 import { Box } from '@mui/material'
 import { Sidebar } from '../components/Sidebar'
 import { SpecPanel } from '../components/SpecPanel'
 import { ResizeHandle } from '../components/ResizeHandle'
-import { useEndpoints } from '../api/hooks'
+import { useEndpoints, useProject } from '../api/hooks'
 import { usePreview } from '../lib/preview'
+import { rememberProject } from '../lib/lastProject'
 
 export function ProjectLayout() {
   const { projectId } = useParams()
   const preview = usePreview()
   const endpointMatch = useMatch('/projects/:projectId/endpoints/:endpointId/*')
   const endpoints = useEndpoints(projectId!)
+  const project = useProject(projectId!)
   const { pathname } = useLocation()
-  const onOutputPage = /^\/projects\/[^/]+\/(spec|code|diagrams|inventory|fields|errors|capabilities(\/imports\/[^/]+)?)\/?$/.test(pathname)
+  useEffect(() => { if (projectId) rememberProject(projectId) }, [projectId])
+  const onOutputPage = /^\/projects\/[^/]+\/(spec|code|diagrams|inventory|fields|errors|endpoints|capabilities(\/imports\/[^/]+)?)\/?$/.test(pathname)
   const focused = endpoints.data?.find((e) => e.id === endpointMatch?.params.endpointId)
   const [width, setWidth] = useState(() => Number(localStorage.getItem('preview-width')) || 520)
   const resize = (w: number) => {
@@ -26,7 +29,7 @@ export function ProjectLayout() {
       <Box component="main" sx={{ flex: 1, minWidth: 0, overflow: 'auto', containerType: 'inline-size' }}>
         <Outlet />
       </Box>
-      {preview.open && !onOutputPage && (
+      {preview.open && !onOutputPage && !project.data?.library && (
         <>
           <ResizeHandle onResize={resize} min={360} max={1000} />
           <Box component="aside" sx={{ width, flexShrink: 0 }}>

@@ -25,6 +25,8 @@ export interface ProjectRequest {
 
 export interface Project extends ProjectRequest {
   id: string
+  /** The shared library: holds only the shared inventories. */
+  library?: boolean
   payloadCount: number
   endpointCount: number
   createdAt: string
@@ -64,6 +66,8 @@ export interface PayloadRequest {
 }
 
 export interface Payload extends PayloadRequest {
+  /** The shared library item this was copied from or added to. */
+  libraryId?: string | null
   id: string
   projectId: string
   role: PayloadRole
@@ -173,6 +177,8 @@ export interface ErrorLink {
 
 /** An entry of the field inventory: a plain field to copy into payloads. */
 export interface FieldDefinition {
+  /** The shared library item this was copied from or added to. */
+  libraryId?: string | null
   id: string
   projectId: string
   field: Field
@@ -181,6 +187,8 @@ export interface FieldDefinition {
 }
 
 export interface ErrorCode extends ErrorCodeRequest {
+  /** The shared library item this was copied from or added to. */
+  libraryId?: string | null
   id: string
   projectId: string
   /** The effective status: httpStatus, or the category's default. */
@@ -476,3 +484,10 @@ export interface MapPayload { id: string; name: string; role: 'OBJECT' | 'STRUCT
 export interface CapabilityMap {
   projectId: string; projectName: string; levelNames: string[]; capabilities: MapCapability[]; endpoints: MapEndpoint[]; payloads: MapPayload[]
 }
+
+// ---- The shared library ----
+
+export interface LibrarySelection { objectIds?: string[]; fieldIds?: string[]; errorCodeIds?: string[] }
+export interface CopyResult { created: string[]; reused: string[]; renamed: string[] }
+export interface LibraryUsage { libraryId: string; projects: { id: string; name: string }[] }
+export interface LibraryView { projectId: string; name: string; objects: number; fields: number; errorCodes: number; usage: LibraryUsage[]; note: string | null }

@@ -34,16 +34,16 @@ public class RuleController {
 
     @PostMapping
     public ResponseEntity<RuleView> create(@PathVariable UUID projectId, @PathVariable UUID endpointId,
-                                           @RequestBody RuleRequest request) {
-        RuleView view = rules.create(projectId, endpointId, request);
+                                           @RequestBody RuleRequest request, @RequestParam(defaultValue = "false") boolean allowDuplicate) {
+        RuleView view = rules.create(projectId, endpointId, request, allowDuplicate);
         return ResponseEntity.created(URI.create("/api/projects/" + projectId + "/endpoints/" + endpointId + "/rules/" + view.id()))
                 .body(view);
     }
 
     @PutMapping("/{ruleId}")
     public RuleView update(@PathVariable UUID projectId, @PathVariable UUID endpointId, @PathVariable UUID ruleId,
-                           @RequestBody RuleRequest request) {
-        return rules.update(projectId, endpointId, ruleId, request);
+                           @RequestBody RuleRequest request, @RequestParam(defaultValue = "false") boolean allowDuplicate) {
+        return rules.update(projectId, endpointId, ruleId, request, allowDuplicate);
     }
 
     @DeleteMapping("/{ruleId}")

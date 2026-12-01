@@ -19,4 +19,11 @@ public interface PayloadRepository extends JpaRepository<Payload, UUID> {
     /** Rows of [payload id, payload name, field name] for fields that point at {@code refId}. */
     @Query("select p.id, p.name, f.name from Payload p join p.fields f where f.refPayload.id = :refId")
     List<Object[]> findFieldReferences(UUID refId);
+
+    /** The project items copied from or added to these library items. */
+    List<Payload> findByLibraryIdIn(java.util.Collection<UUID> libraryIds);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update Payload x set x.libraryId = null where x.libraryId = :libraryId")
+    int unlinkLibrary(UUID libraryId);
 }

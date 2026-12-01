@@ -12,4 +12,11 @@ public interface FieldDefinitionRepository extends JpaRepository<FieldDefinition
     List<FieldDefinition> findByProjectId(UUID projectId);
 
     Optional<FieldDefinition> findByIdAndProjectId(UUID id, UUID projectId);
+
+    /** The project items copied from or added to these library items. */
+    List<FieldDefinition> findByLibraryIdIn(java.util.Collection<UUID> libraryIds);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update FieldDefinition x set x.libraryId = null where x.libraryId = :libraryId")
+    int unlinkLibrary(UUID libraryId);
 }

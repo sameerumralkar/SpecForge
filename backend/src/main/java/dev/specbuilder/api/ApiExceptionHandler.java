@@ -2,6 +2,7 @@ package dev.specbuilder.api;
 
 import dev.specbuilder.service.CodeNotReadyException;
 import dev.specbuilder.service.PayloadInUseException;
+import dev.specbuilder.validation.Duplicates;
 import dev.specbuilder.validation.NotFoundException;
 import dev.specbuilder.validation.ValidationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -23,6 +24,15 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "The request has invalid values.");
         problem.setTitle("Validation failed");
         problem.setProperty("errors", e.errors());
+        return problem;
+    }
+
+    /** A save that looks like a copy of something already there: 409, with the look-alikes. */
+    @ExceptionHandler(Duplicates.DuplicateException.class)
+    ProblemDetail duplicate(Duplicates.DuplicateException e) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+        problem.setTitle("Possible duplicate");
+        problem.setProperty("duplicates", e.duplicates());
         return problem;
     }
 
