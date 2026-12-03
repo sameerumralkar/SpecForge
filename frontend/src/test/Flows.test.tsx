@@ -3,7 +3,8 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { api } from '../api/client'
-import type { Capability, DiagramsView, Endpoint, Flow } from '../api/types'
+import type { Capability, DiagramsView, Endpoint, Flow, Project } from '../api/types'
+import { EditLockContext } from '../lib/access'
 import { FlowsPage } from '../pages/FlowsPage'
 import { renderWithProviders } from './render'
 
@@ -52,6 +53,22 @@ describe('Flows', () => {
       name: 'Pay by QR', description: '', detail: 'CALLS',
       steps: [{ endpointId: 'e1', actor: 'Merchant', note: '' }, { endpointId: 'e3', actor: '', note: '' }, { endpointId: 'e2', actor: 'Customer app', note: '' }],
     }))
+  })
+
+  it('on a live project, says flows are made in a working copy and starts a change to the Flows page', async () => {
+    const user = userEvent.setup()
+    const start = vi.spyOn(api, 'startChange').mockResolvedValue({ id: 'ch1', draftId: 'd1' } as never)
+    const live = { id: 'p', name: 'SGQR', draft: false, openChange: null } as unknown as Project
+    const maker = { authEnabled: true, approval: true, signedIn: true, methods: [], user: { id: 'u', username: 'maya', displayName: null, email: null,
+      source: 'BUILTIN', roles: ['SA Maker'], features: ['PROJECT_VIEW', 'ENDPOINT_EDIT', 'CHANGE_SUBMIT'], mustChangePassword: false } }
+    renderWithProviders(<Routes>
+      <Route path="/projects/:projectId/flows/:flowId?" element={<EditLockContext.Provider value={{ locked: true, reason: 'live' }}><FlowsPage /></EditLockContext.Provider>} />
+    </Routes>, [[['me'], maker], [['projects', 'p'], live], [['projects', 'p', 'flows'], []], [['projects', 'p', 'endpoints'], ENDPOINTS]], '/projects/p/flows')
+    expect(screen.getByRole('button', { name: 'From a capability…' })).toBeDisabled()
+    expect(screen.getByText(/flows are made in a working copy/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Start a change' }))
+    await user.click(screen.getByRole('button', { name: 'Start the change' }))
+    expect(start).toHaveBeenCalledWith('p', 'UPDATE', '', '')
   })
 
   it('starts a flow from a capability with APIs', async () => {

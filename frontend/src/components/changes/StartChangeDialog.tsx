@@ -10,11 +10,13 @@ import { ErrorSummary } from '../ErrorSummary'
  * Starts a change on a live project. UPDATE makes a working copy to edit (and opens it); DELETE asks for the project to be
  * deleted, and goes straight to the checkers.
  */
-export function StartChangeDialog({ project, kind = 'UPDATE', open, onClose }: {
+export function StartChangeDialog({ project, kind = 'UPDATE', open, onClose, openPath = '' }: {
   project: Project
   kind?: ChangeKind
   open: boolean
   onClose: () => void
+  /** Where to go in the working copy once it is made, e.g. "/flows" (default: its overview). */
+  openPath?: string
 }) {
   const navigate = useNavigate()
   const client = useQueryClient()
@@ -31,7 +33,7 @@ export function StartChangeDialog({ project, kind = 'UPDATE', open, onClose }: {
       await client.invalidateQueries({ queryKey: ['changes'] })
       await client.invalidateQueries({ queryKey: ['projects'] })
       onClose()
-      navigate(change.draftId ? `/projects/${change.draftId}` : `/changes/${change.id}`)
+      navigate(change.draftId ? `/projects/${change.draftId}${openPath}` : `/changes/${change.id}`)
     } catch (e) {
       setError(e)
     } finally {

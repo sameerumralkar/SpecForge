@@ -11,7 +11,7 @@ import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined'
 import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
-import { keys, useCapabilities, useEndpoints, useFlows } from '../api/hooks'
+import { keys, useCapabilities, useEndpoints, useFlows, useProject } from '../api/hooks'
 import type { Endpoint, Flow, FlowDetail, FlowRequest } from '../api/types'
 import { EditorHeader } from '../components/EditorHeader'
 import { ErrorSummary } from '../components/ErrorSummary'
@@ -21,7 +21,8 @@ import { UnsavedChangesGuard } from '../components/UnsavedChangesGuard'
 import { ScreenHelp } from '../components/help/ScreenHelp'
 import { errorText } from '../lib/errors'
 import { useDraft } from '../lib/useDraft'
-import { useEditLock } from '../lib/access'
+import { useAccess, useEditLock } from '../lib/access'
+import { StartChangeDialog } from '../components/changes/StartChangeDialog'
 
 const route = (e: Endpoint) => (e.kind === 'REST' ? `${e.httpMethod} ${e.path}` : `${e.operation} ${e.channel}`)
 const defaultActor = (e: Endpoint | undefined) => (!e ? '' : e.kind === 'REST' ? 'Client' : e.operation === 'RECEIVE' ? 'Publisher' : 'Subscribers')
@@ -42,6 +43,12 @@ export function FlowsPage() {
   const client = useQueryClient()
   const lock = useEditLock()
   const [fromCapability, setFromCapability] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const project = useProject(projectId!)
+  const access = useAccess()
+  // A live project under approval: say so, and offer to start a change (flows are made in the working copy).
+  const live = !!project.data && !project.data.draft && access.needsApproval
+  const ownCopy = live && project.data?.openChange && access.isMe(project.data.openChange.maker) ? project.data.openChange.draftId : null
   const [error, setError] = useState<unknown>(null)
   const chosen = flows.data?.find((f) => f.id === flowId) ?? (flowId ? undefined : flows.data?.[0])
   const base = `/projects/${projectId}/flows`
@@ -82,6 +89,14 @@ export function FlowsPage() {
         <Stack spacing={1} sx={{ px: 2, pb: 1 }}>
           <Button size="small" variant="outlined" startIcon={<HubOutlinedIcon />} disabled={lock.locked} onClick={() => setFromCapability(true)}>From a capability…</Button>
           <Button size="small" startIcon={<AddIcon />} disabled={lock.locked} onClick={createEmpty}>New empty flow</Button>
+          {lock.locked && (
+            <Alert severity="info" sx={{ py: 0 }}>
+              {live ? 'This project is live: flows are made in a working copy, then approved.' : lock.reason}
+              {live && ownCopy && <Button size="small" sx={{ display: 'block', px: 0 }} onClick={() => navigate(`/projects/${ownCopy}/flows`)}>Open my working copy</Button>}
+              {live && !ownCopy && !project.data?.openChange && access.can('CHANGE_SUBMIT') &&
+                <Button size="small" sx={{ display: 'block', px: 0 }} onClick={() => setStarting(true)}>Start a change</Button>}
+            </Alert>
+          )}
         </Stack>
         <ErrorSummary error={error} />
         <List dense aria-label="Flows">
@@ -101,6 +116,7 @@ export function FlowsPage() {
         {chosen ? <FlowEditor key={chosen.id} projectId={projectId!} flow={chosen} onChanged={refresh} onDeleted={() => navigate(base)} />
           : flowId ? <Alert severity="warning" sx={{ m: 3 }}>This flow no longer exists.</Alert> : null}
       </Box>
+      {project.data && <StartChangeDialog project={project.data} open={starting} onClose={() => setStarting(false)} openPath="/flows" />}
       {fromCapability && <FromCapabilityDialog projectId={projectId!} onClose={() => setFromCapability(false)}
         onCreated={async (f) => { await refresh(); navigate(`${base}/${f.id}`) }} />}
     </Box>
