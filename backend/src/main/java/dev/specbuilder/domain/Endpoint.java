@@ -148,6 +148,18 @@ public class Endpoint {
     public void setRequestPayload(Payload requestPayload) { this.requestPayload = requestPayload; }
     public List<ResponseDefinition> getResponses() { return responses; }
     public List<SecurityScheme> getSecurity() { return security; }
+    /** The application it belongs to, and the repository its code lives in: codes from the admin lists. */
+    @Column(length = 100)
+    private String application;
+
+    @Column(length = 100)
+    private String repository;
+
+    public String getApplication() { return application; }
+    public void setApplication(String application) { this.application = application; }
+    public String getRepository() { return repository; }
+    public void setRepository(String repository) { this.repository = repository; }
+
     public String getChannel() { return channel; }
     public void setChannel(String channel) { this.channel = channel; }
     public AsyncOperation getAsyncOperation() { return asyncOperation; }

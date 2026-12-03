@@ -33,9 +33,42 @@ public class Project {
     @Column(name = "allow_circular_references", nullable = false)
     private boolean allowCircularReferences;
 
+    /** Added to the name of every generated value class: "VO" gives OrderVO. Null for none. */
+    @Column(name = "dto_suffix", length = 30)
+    private String dtoSuffix;
+
+    /** The package of the generated value classes, under the base package; null means "dto". */
+    @Column(name = "dto_package", length = 60)
+    private String dtoPackage;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "dto_style", nullable = false, length = 10)
+    private DtoStyle dtoStyle = DtoStyle.CLASS;
+
     /** The central library: holds only the shared inventories, and never appears as a project. */
     @Column(name = "is_library", nullable = false)
     private boolean library;
+
+    /** A working copy of a live project (or a new project) under four-eyes approval; never listed as a project. */
+    @Column(name = "is_draft", nullable = false)
+    private boolean draft;
+
+    /** For a working copy of a live project: that project. Null for a new project waiting for approval. */
+    @Column(name = "draft_of")
+    private java.util.UUID draftOf;
+
+    /** The database the design's DDL and the generated code's migration are written for. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "db_dialect", nullable = false, length = 20)
+    private DbDialect dbDialect = DbDialect.POSTGRESQL;
+
+    public DbDialect getDbDialect() { return dbDialect; }
+    public void setDbDialect(DbDialect dbDialect) { this.dbDialect = dbDialect; }
+
+    public boolean isDraft() { return draft; }
+    public void setDraft(boolean draft) { this.draft = draft; }
+    public java.util.UUID getDraftOf() { return draftOf; }
+    public void setDraftOf(java.util.UUID draftOf) { this.draftOf = draftOf; }
 
     /** The names of capability levels L1 to L8; empty means the defaults. */
     @Convert(converter = StringListConverter.class)
@@ -63,6 +96,12 @@ public class Project {
         updatedAt = Instant.now();
     }
 
+    public String getDtoSuffix() { return dtoSuffix; }
+    public void setDtoSuffix(String dtoSuffix) { this.dtoSuffix = dtoSuffix; }
+    public String getDtoPackage() { return dtoPackage == null ? "dto" : dtoPackage; }
+    public void setDtoPackage(String dtoPackage) { this.dtoPackage = dtoPackage; }
+    public DtoStyle getDtoStyle() { return dtoStyle == null ? DtoStyle.CLASS : dtoStyle; }
+    public void setDtoStyle(DtoStyle dtoStyle) { this.dtoStyle = dtoStyle; }
     public boolean isLibrary() { return library; }
     public void setLibrary(boolean library) { this.library = library; }
     public UUID getId() { return id; }

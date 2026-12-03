@@ -48,6 +48,22 @@ public class Capability {
     @Column(name = "endpoint_id", nullable = false)
     private Set<UUID> endpointIds = new LinkedHashSet<>();
 
+    /** Classification, by reference-data code: the channels, segments and entities the capability serves. */
+    @ElementCollection
+    @CollectionTable(name = "capability_channel", joinColumns = @JoinColumn(name = "capability_id"))
+    @Column(name = "code", nullable = false, length = 40)
+    private Set<String> channels = new java.util.TreeSet<>();
+
+    @ElementCollection
+    @CollectionTable(name = "capability_segment", joinColumns = @JoinColumn(name = "capability_id"))
+    @Column(name = "code", nullable = false, length = 40)
+    private Set<String> segments = new java.util.TreeSet<>();
+
+    @ElementCollection
+    @CollectionTable(name = "capability_entity", joinColumns = @JoinColumn(name = "capability_id"))
+    @Column(name = "code", nullable = false, length = 40)
+    private Set<String> entities = new java.util.TreeSet<>();
+
     protected Capability() {
     }
 
@@ -70,6 +86,19 @@ public class Capability {
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
     public Set<UUID> getEndpointIds() { return endpointIds; }
+    public Set<String> getChannels() { return channels; }
+    public Set<String> getSegments() { return segments; }
+    public Set<String> getEntities() { return entities; }
+
+    public void setClassification(java.util.Collection<String> channels, java.util.Collection<String> segments,
+                                  java.util.Collection<String> entities) {
+        this.channels.clear();
+        this.channels.addAll(channels);
+        this.segments.clear();
+        this.segments.addAll(segments);
+        this.entities.clear();
+        this.entities.addAll(entities);
+    }
 
     public void setEndpointIds(java.util.Collection<UUID> ids) {
         endpointIds.clear();

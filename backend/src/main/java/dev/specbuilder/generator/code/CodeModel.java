@@ -18,14 +18,29 @@ public record CodeModel(
         List<Client> clients,
         List<MapperMethod> mapperMethods,
         List<String> todos,
-        List<ErrorCatalogEntry> errorCodes) {
+        List<ErrorCatalogEntry> errorCodes,
+        Map<String, String> newDto,
+        Database database) {
+
+    /**
+     * The designed database, when the project has a database design: its DDL becomes the Flyway migration, and a profile
+     * named {@code profile} connects to it with the driver and Flyway module for it. Null without a design.
+     */
+    public record Database(String dialect, String label, String profile, String ddl, String flywayModule, String driverGroupId,
+                           String driverArtifactId, String jdbcUrl) {
+    }
 
     /** One code of the error-code inventory, for the generated ErrorCode catalog. {@code message} is a Java literal. */
     public record ErrorCatalogEntry(String constant, String code, int status, String message, String category, String description) {
     }
 
+    /**
+     * {@code dtoPackage}/{@code dtoPath}: where the value classes go (e.g. com.acme.vo, com/acme/vo);
+     * {@code records}: whether they are Java records.
+     */
     public record Project(String name, String description, String groupId, String artifactId, String version,
-                          String basePackage, String packagePath, String appClass) {
+                          String basePackage, String packagePath, String appClass, String dtoPackage, String dtoPath,
+                          String dtoPackageName, boolean records) {
     }
 
     /** Which libraries and generated support classes the project needs. */
@@ -37,13 +52,14 @@ public record CodeModel(
 
     // ---------------------------------------------------------------- DTOs
 
-    public record Dto(String className, String description, List<DtoField> fields) {
+    /** {@code record}: written as a Java record (with a {@code withX} method per field) rather than a class. */
+    public record Dto(String className, String description, List<DtoField> fields, boolean record) {
     }
 
     /** {@code annotations} are complete Bean Validation annotations, e.g. {@code @Size(min = 2)}. */
     /** {@code javaType} may carry type-use annotations (List<@Size(max = 5) String>); {@code plainType} never does. */
     public record DtoField(String name, String javaType, String plainType, String getter, String setter, List<String> annotations,
-                           String description) {
+                           String description, String with) {
     }
 
     // ---------------------------------------------------------------- endpoints
@@ -203,12 +219,21 @@ public record CodeModel(
      */
     public record Entity(String className, String tableName, String repositoryClass, String storeClass, String storeField,
                          String sourceType, Column id, String idStrategy, boolean idFromDto, List<Column> columns,
-                         List<String> skipped) {
+                         List<String> skipped, List<String> dtoArgs) {
 
         public boolean hasSource() { return sourceType != null; }
     }
 
-    public record Column(String name, String javaType, String getter, String setter) {
+    /** {@code getter}/{@code setter} are the entity's; {@code dtoGetter} reads the value class (getX or x for records). */
+    public record Column(String name, String javaType, String getter, String setter, String dtoGetter, String dbName) {
+        public Column(String name, String javaType, String getter, String setter, String dtoGetter) {
+            this(name, javaType, getter, setter, dtoGetter, null);
+        }
+
+        /** The same column, stored in the designed column {@code dbName}. */
+        public Column inColumn(String dbName) {
+            return new Column(name, javaType, getter, setter, dtoGetter, dbName);
+        }
     }
 
     public record Client(String className, String fieldName, String serviceName, String propertyPrefix, int timeoutMs,

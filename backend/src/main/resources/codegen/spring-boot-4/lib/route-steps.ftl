@@ -69,7 +69,7 @@
 <#if s.data.mapperMethod??>
             .bean(dtoMapper, "${s.data.mapperMethod}")
 <#else>
-            .process(exchange -> exchange.getMessage().setBody(new ${s.outType}())) // TODO: build the response
+            .process(exchange -> exchange.getMessage().setBody(${model.newDto[s.outType]!("new " + s.outType + "()")})) // TODO: build the response
 </#if>
 <#break>
 <#case "ENRICH">

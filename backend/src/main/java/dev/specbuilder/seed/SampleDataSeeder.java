@@ -26,7 +26,7 @@ public class SampleDataSeeder implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        if (projects.countByLibraryFalse() == 0) {
+        if (projects.countByLibraryFalseAndDraftFalse() == 0) {
             samples.createOrderService();
             log.info("Added the '{}' sample project", SampleProjects.ORDER_SERVICE);
         }

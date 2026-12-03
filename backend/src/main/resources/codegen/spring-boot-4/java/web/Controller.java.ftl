@@ -1,7 +1,7 @@
 <#import "/lib/java.ftl" as j>
 package ${project.basePackage}.web;
 
-import ${project.basePackage}.dto.*;
+import ${project.dtoPackage}.*;
 <#if item.hasService()>
 import ${project.basePackage}.service.${item.serviceClass};
 </#if>

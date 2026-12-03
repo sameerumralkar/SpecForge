@@ -52,9 +52,9 @@ public final class DiagramModel {
     public record Note(String over, String text) implements Item {
     }
 
-    public enum BlockType { ALT, OPT, LOOP, BREAK }
+    public enum BlockType { ALT, OPT, LOOP, BREAK, STEP }
 
-    /** ALT has one section per alternative; the others have exactly one section. */
+    /** ALT has one section per alternative; the others have exactly one section. STEP is a labelled step of a flow. */
     public record Block(BlockType type, List<Section> sections) implements Item {
     }
 

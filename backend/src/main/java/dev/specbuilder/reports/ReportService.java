@@ -143,7 +143,7 @@ public class ReportService {
                         isRest ? e.getResponses().stream().map(ReportService::response).toList() : List.of(),
                         isRest ? null : name(e.getMessagePayload()),
                         e.getParameters().size(), e.getRules().size(),
-                        e.getSecurity().stream().map(Enum::name).toList(), caps));
+                        e.getSecurity().stream().map(Enum::name).toList(), caps, e.getApplication(), e.getRepository()));
             }
             counts.add(new ProjectEndpointCount(p.getId(), p.getName(), eps.size(), rest, eps.size() - rest, withRules, mapped));
         }
@@ -274,7 +274,7 @@ public class ReportService {
         if (projectId != null) {
             return List.of(projects.findById(projectId).orElseThrow(() -> new NotFoundException("Project", projectId)));
         }
-        return projects.findByLibraryFalseOrderByNameAsc();
+        return projects.findByLibraryFalseAndDraftFalseOrderByNameAsc();
     }
 
     private Set<UUID> mappedEndpoints(UUID projectId) {

@@ -34,6 +34,8 @@ export const META: Meta = {
 export function renderWithProviders(ui: ReactNode, seed: [readonly unknown[], unknown][] = [], path = '/') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(['meta'], META)
+  // Sign-in off, unless a test seeds someone signed in.
+  client.setQueryData(['me'], { authEnabled: false, approval: false, signedIn: true, user: null, methods: [] })
   seed.forEach(([key, data]) => client.setQueryData(key, data))
   const router = createMemoryRouter([{ path: '*', element: ui }], { initialEntries: [path] })
   return {

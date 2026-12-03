@@ -21,12 +21,25 @@ export interface ProjectRequest {
   description?: string | null
   defaultImplementationStyle: ImplementationStyle
   allowCircularReferences: boolean
+  /** Added to every generated value class's name: "VO" gives OrderVO. Empty or null for none. */
+  dtoSuffix?: string | null
+  /** The value classes' package, under the base package ("dto" by default). */
+  dtoPackage?: string
+  /** CLASS: classes with getters and setters; RECORD: Java records. */
+  dtoStyle?: DtoStyle
 }
+
+export type DtoStyle = 'CLASS' | 'RECORD'
 
 export interface Project extends ProjectRequest {
   id: string
   /** The shared library: holds only the shared inventories. */
   library?: boolean
+  /** A working copy under four-eyes approval (of {@code draftOf}, or a new project when that is null). */
+  draft?: boolean
+  draftOf?: string | null
+  /** The change open on this project, or this working copy's change. */
+  openChange?: OpenChange | null
   payloadCount: number
   endpointCount: number
   createdAt: string
@@ -112,6 +125,9 @@ export interface EndpointRequest {
   operation?: AsyncOperation | null
   protocol?: MessagingProtocol | null
   messagePayloadId?: string | null
+  /** Codes from the admin lists. Left out on a change: kept; an empty string clears them. */
+  application?: string | null
+  repository?: string | null
 }
 
 export interface Endpoint extends EndpointRequest {
@@ -121,6 +137,8 @@ export interface Endpoint extends EndpointRequest {
   requestPayloadName?: string | null
   messagePayloadName?: string | null
   ruleCount: number
+  application?: string | null
+  repository?: string | null
 }
 
 export type RuleConfig = Record<string, unknown>
@@ -268,7 +286,7 @@ export interface CodeView {
   problems: Problem[]
 }
 
-export type DiagramKind = 'CLASS' | 'OVERVIEW' | 'SEQUENCE'
+export type DiagramKind = 'CLASS' | 'OVERVIEW' | 'SEQUENCE' | 'FLOW' | 'ER'
 
 export interface Diagram {
   id: string
@@ -332,6 +350,10 @@ export interface Capability {
   /** Its API inventory: its own APIs plus everything linked below it. */
   apiCount: number
   childCount: number
+  /** Classification: codes from the admin-managed lists. */
+  channels?: string[]
+  segments?: string[]
+  entities?: string[]
 }
 
 export interface CapabilityRequest {
@@ -340,6 +362,10 @@ export interface CapabilityRequest {
   description?: string | null
   parentId?: string | null
   position?: number | null
+  /** Left out: kept as they are. */
+  channels?: string[]
+  segments?: string[]
+  entities?: string[]
 }
 
 export interface CapabilityApi {
@@ -373,6 +399,9 @@ export interface ImportNode {
   resolution: ImportResolution
   mergeTargetId: string | null
   sourceRow: number | null
+  channels?: string[]
+  segments?: string[]
+  entities?: string[]
 }
 
 export interface ImportFinding {
@@ -444,7 +473,7 @@ export interface EndpointReportRow {
   projectId: string; projectName: string; id: string; name: string; kind: 'REST' | 'ASYNC'; method: string | null; path: string | null
   operation: string | null; channel: string | null; protocol: string | null; summary: string | null; tags: string[]
   implementationStyle: string; requestPayload: string | null; responses: string[]; messagePayload: string | null
-  parameters: number; rules: number; security: string[]; capabilities: string[]
+  parameters: number; rules: number; security: string[]; capabilities: string[]; application: string | null; repository: string | null
 }
 
 export interface EndpointsReport { total: number; perProject: ProjectEndpointCount[]; endpoints: EndpointReportRow[] }
@@ -491,3 +520,349 @@ export interface LibrarySelection { objectIds?: string[]; fieldIds?: string[]; e
 export interface CopyResult { created: string[]; reused: string[]; renamed: string[] }
 export interface LibraryUsage { libraryId: string; projects: { id: string; name: string }[] }
 export interface LibraryView { projectId: string; name: string; objects: number; fields: number; errorCodes: number; usage: LibraryUsage[]; note: string | null }
+
+// ---------------------------------------------------------------- reference data (capability classification)
+
+export type ReferenceKind = 'CHANNEL' | 'SEGMENT' | 'ENTITY' | 'APPLICATION' | 'REPOSITORY'
+
+export interface ReferenceValue {
+  id: string
+  kind: ReferenceKind
+  code: string
+  label: string | null
+  position: number
+  /** Retired values stay on the capabilities that have them, but can't be picked any more. */
+  active: boolean
+  /** How many capabilities have it. */
+  usedBy: number
+}
+
+export interface ReferenceData {
+  channels: ReferenceValue[]
+  segments: ReferenceValue[]
+  entities: ReferenceValue[]
+  /** For endpoints: the application each belongs to, and the repository its code lives in. */
+  applications: ReferenceValue[]
+  repositories: ReferenceValue[]
+}
+
+export interface ReferenceValueRequest {
+  code: string
+  label?: string | null
+  active?: boolean
+  position?: number | null
+}
+
+// ---------------------------------------------------------------- sign-in and access
+
+export type Feature =
+  | 'PROJECT_VIEW' | 'REPORTS_VIEW' | 'CODE_DOWNLOAD'
+  | 'PROJECT_CREATE' | 'PROJECT_SETTINGS' | 'PROJECT_DELETE' | 'CAPABILITY_EDIT' | 'ENDPOINT_EDIT' | 'RULE_EDIT'
+  | 'OBJECT_EDIT' | 'FIELD_INVENTORY_EDIT' | 'ERROR_CODE_EDIT' | 'LIBRARY_EDIT' | 'DATABASE_EDIT'
+  | 'CHANGE_SUBMIT' | 'CHANGE_APPROVE' | 'DIRECT_EDIT'
+  | 'USER_ADMIN' | 'ROLE_ADMIN' | 'REFERENCE_DATA_ADMIN' | 'APPLICATION_ADMIN' | 'AUDIT_VIEW'
+  // Editions add their own:
+  | 'BITBUCKET_PUSH' | 'AGENT_RUN'
+
+export type UserSource = 'BUILTIN' | 'LDAP' | 'BITBUCKET'
+
+export interface SignedInUser {
+  id: string
+  username: string
+  displayName: string | null
+  email: string | null
+  source: UserSource
+  roles: string[]
+  features: Feature[]
+  mustChangePassword: boolean
+}
+
+export interface SignInMethod {
+  source: UserSource
+  label: string
+}
+
+export interface Me {
+  /** Off: one person on their own computer, everything allowed. */
+  authEnabled: boolean
+  /** Four-eyes approval is on. */
+  approval: boolean
+  signedIn: boolean
+  user: SignedInUser | null
+  methods: SignInMethod[]
+}
+
+export interface FeatureInfo {
+  feature: Feature
+  group: string
+  label: string
+  description: string
+}
+
+export interface Role {
+  id: string
+  name: string
+  description: string | null
+  /** Viewer, SA Maker, SA Checker and Admin: can't be deleted or renamed. */
+  systemRole: boolean
+  features: Feature[]
+  users: number
+}
+
+export interface RoleRequest {
+  name: string
+  description?: string | null
+  features?: Feature[]
+}
+
+export interface AppUser {
+  id: string
+  username: string
+  displayName: string | null
+  email: string | null
+  source: UserSource
+  active: boolean
+  locked: boolean
+  mustChangePassword: boolean
+  createdAt: string
+  lastLoginAt: string | null
+  roleIds: string[]
+  roles: string[]
+}
+
+export interface AppUserRequest {
+  username?: string
+  displayName?: string | null
+  email?: string | null
+  source?: UserSource
+  active?: boolean
+  /** Built-in accounts: a new password (the user must change it at next sign-in). */
+  password?: string
+  roleIds?: string[]
+}
+
+export interface AuditEvent {
+  id: string
+  at: string
+  username: string | null
+  action: string
+  target: string | null
+  details: string | null
+}
+
+// ---------------------------------------------------------------- four-eyes approval
+
+export type ChangeKind = 'CREATE' | 'UPDATE' | 'DELETE'
+export type ApprovalStatus = 'DRAFT' | 'SUBMITTED' | 'REJECTED' | 'APPROVED' | 'CANCELLED'
+
+export interface OpenChange {
+  id: string
+  kind: ChangeKind
+  status: ApprovalStatus
+  maker: string
+  title: string | null
+  draftId: string | null
+  projectId: string | null
+  libraryDraft: boolean
+}
+
+export interface DiffItem {
+  section: string
+  key: string
+  change: 'ADDED' | 'REMOVED' | 'CHANGED'
+  before: unknown
+  after: unknown
+  /** The item's live version, and the version approving the change gives it. */
+  fromVersion?: number | null
+  toVersion?: number | null
+}
+
+export interface Change {
+  id: string
+  kind: ChangeKind
+  status: ApprovalStatus
+  projectId: string | null
+  draftId: string | null
+  projectName: string
+  library: boolean
+  title: string | null
+  description: string | null
+  maker: string
+  createdAt: string
+  submittedAt: string | null
+  checker: string | null
+  decidedAt: string | null
+  decisionComment: string | null
+  /** Made by the signed-in user. */
+  mine: boolean
+  /** The signed-in user can change the working copy now. */
+  canEdit: boolean
+  /** The signed-in user can approve or reject it now. */
+  canApprove: boolean
+  /** The live project changed after this change started: approving it would undo that. */
+  stale: boolean
+  summary: { added: number; removed: number; changed: number } | null
+  items: DiffItem[] | null
+}
+
+// ---------------------------------------------------------------- item versions
+
+export type ItemKind = 'CAPABILITY' | 'ENDPOINT' | 'OBJECT' | 'FIELD' | 'ERROR_CODE' | 'TABLE' | 'VIEW'
+
+export interface ItemVersionInfo {
+  kind: ItemKind
+  /** The item's name; a capability's path from L1 ("Payments › Cards"); an error code's code. */
+  key: string
+  version: number
+  removed: boolean
+  changedAt: string
+  changedBy: string | null
+  changeId: string | null
+  note: string | null
+}
+
+export interface ProjectVersions {
+  liveProjectId: string | null
+  /** The versions shown are those of the live project this working copy is of. */
+  workingCopy: boolean
+  items: ItemVersionInfo[]
+}
+
+export interface VersionHistoryEntry {
+  version: number
+  removed: boolean
+  changedAt: string
+  changedBy: string | null
+  changeId: string | null
+  note: string | null
+  content: unknown
+}
+
+// ---------------------------------------------------------------- flows
+
+/** FULL: every step of each API; CALLS: only the calls and messages between parties. */
+export type FlowDetail = 'FULL' | 'CALLS'
+
+export interface FlowStep {
+  endpointId: string
+  endpointName: string | null
+  kind: EndpointKind | null
+  /** "POST /payments" or "RECEIVE fast.settlement.results". */
+  route: string | null
+  /** Who calls it (for a message it sends: who receives it); empty for the default. */
+  actor: string | null
+  note: string | null
+}
+
+export interface Flow {
+  id: string
+  projectId: string
+  name: string
+  description: string | null
+  position: number
+  detail: FlowDetail
+  steps: FlowStep[]
+  /** Its diagram, among the project's diagrams. */
+  diagramId: string
+}
+
+export interface FlowRequest {
+  name: string
+  description?: string | null
+  detail?: FlowDetail
+  steps: { endpointId: string; actor?: string | null; note?: string | null }[]
+}
+
+// ---------------------------------------------------------------- database design
+
+export type DbDialect = 'POSTGRESQL' | 'ORACLE' | 'MYSQL' | 'MARIADB'
+export type ColumnType = 'VARCHAR' | 'CHAR' | 'TEXT' | 'SMALLINT' | 'INTEGER' | 'BIGINT' | 'DECIMAL' | 'BOOLEAN' | 'DATE' | 'TIME'
+  | 'TIMESTAMP' | 'UUID' | 'BLOB' | 'JSON'
+export type OnDelete = 'NO_ACTION' | 'CASCADE' | 'SET_NULL' | 'RESTRICT'
+
+export interface ColumnDef {
+  name: string
+  type: ColumnType
+  /** Characters (VARCHAR, CHAR) or precision (DECIMAL). */
+  length?: number | null
+  scale?: number | null
+  nullable?: boolean | null
+  primaryKey?: boolean | null
+  unique?: boolean | null
+  defaultValue?: string | null
+  description?: string | null
+  /** The field of the table's object this column stores. */
+  field?: string | null
+  /** A link: the table (and column) this column points to. */
+  references?: string | null
+  referencesColumn?: string | null
+  onDelete?: OnDelete | null
+}
+
+export interface IndexDef {
+  name?: string | null
+  columns: string[]
+  unique?: boolean | null
+}
+
+export interface TableDef {
+  name: string
+  description?: string | null
+  /** The object (payload) whose records the table stores. */
+  object?: string | null
+  columns: ColumnDef[]
+  indexes: IndexDef[]
+}
+
+export interface DbTable extends TableDef {
+  id: string
+  position: number
+  /** "table.column" of each column that links here. */
+  referencedBy: string[]
+}
+
+export interface JoinDef {
+  type: 'INNER' | 'LEFT'
+  table: string
+  /** "table.column" of a table already in the view. */
+  leftColumn: string
+  /** A column of the joined table. */
+  rightColumn: string
+}
+
+export interface ViewColumnDef {
+  expression: string
+  alias?: string | null
+}
+
+export interface ViewDef {
+  name: string
+  description?: string | null
+  from?: string | null
+  joins: JoinDef[]
+  columns: ViewColumnDef[]
+  where?: string | null
+  /** A SELECT written by hand, used instead of the builder. */
+  sql?: string | null
+}
+
+export interface DbView extends ViewDef {
+  id: string
+  position: number
+  /** The SELECT the view runs. */
+  select: string
+}
+
+export interface DbProblem {
+  severity: 'ERROR' | 'WARNING'
+  where: string
+  message: string
+}
+
+export interface DatabaseDesign {
+  dialect: DbDialect
+  dialects: { dialect: DbDialect; label: string }[]
+  tables: DbTable[]
+  views: DbView[]
+  problems: DbProblem[]
+}

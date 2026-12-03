@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(properties = {
         "specbuilder.seed-sample=false",
+        "specforge.auth.enabled=false",
         "spring.datasource.url=jdbc:h2:mem:specbuilder-test;DB_CLOSE_DELAY=-1"
 })
 @AutoConfigureMockMvc

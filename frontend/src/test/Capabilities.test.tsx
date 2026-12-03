@@ -72,7 +72,9 @@ describe('Capabilities', () => {
     await user.type(within(dialog).getByLabelText(/^Name/), 'Authorise')
     await user.type(within(dialog).getByLabelText('Code (optional)'), 'PAY.01.01.01')
     await user.click(within(dialog).getByRole('button', { name: 'Create' }))
-    await waitFor(() => expect(create).toHaveBeenCalledWith('p', { name: 'Authorise', code: 'PAY.01.01.01', description: null, parentId: 'c3' }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('p', {
+      name: 'Authorise', code: 'PAY.01.01.01', description: null, parentId: 'c3', channels: [], segments: [], entities: [],
+    }))
   })
 
   it('links APIs to the selected capability', async () => {

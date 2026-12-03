@@ -1,5 +1,7 @@
 package dev.specbuilder.capabilities;
 
+import dev.specbuilder.domain.ReferenceKind;
+
 import dev.specbuilder.api.dto.CapabilityRequest;
 import dev.specbuilder.api.dto.CapabilityView;
 import dev.specbuilder.api.dto.EndpointView;
@@ -35,7 +37,7 @@ public class CapabilityImportService {
     public enum Severity { ERROR, DUPLICATE, OVERLAP, WARNING, INFO }
 
     public enum FindingType { MATCH, SAME_CODE, SIMILAR_NAME, CONTAINED_NAME, SIMILAR_DESCRIPTION, API_ALREADY_LINKED,
-        DUPLICATE_IN_FILE, TOO_DEEP, UNKNOWN_API, MERGE_TARGET_MISSING }
+        DUPLICATE_IN_FILE, TOO_DEEP, UNKNOWN_API, MERGE_TARGET_MISSING, UNKNOWN_CLASSIFICATION }
 
     public record Finding(FindingType type, Severity severity, String message, UUID existingId, String existingPath,
                           Integer existingLevel, String otherKey, Integer score) {
@@ -43,7 +45,7 @@ public class CapabilityImportService {
 
     public record NodeView(String key, String parentKey, int level, List<String> path, String name, String code, String description,
                            List<String> apis, ImportNode.Resolution resolution, UUID mergeTargetId, String mergeTargetPath,
-                           Integer sourceRow, List<Finding> findings) {
+                           Integer sourceRow, List<Finding> findings, List<String> channels, List<String> segments, List<String> entities) {
     }
 
     public record Summary(int total, int create, int merge, int skip, int matches, int duplicates, int overlaps, int errors) {
@@ -77,9 +79,11 @@ public class CapabilityImportService {
     private final CapabilityImportRepository imports;
     private final CapabilityService capabilities;
     private final EndpointService endpoints;
+    private final dev.specbuilder.reference.ReferenceDataService referenceData;
 
     public CapabilityImportService(ProjectService projects, CapabilityImportRepository imports, CapabilityService capabilities,
-                                   EndpointService endpoints) {
+                                   EndpointService endpoints, dev.specbuilder.reference.ReferenceDataService referenceData) {
+        this.referenceData = referenceData;
         this.projects = projects;
         this.imports = imports;
         this.capabilities = capabilities;
@@ -193,7 +197,8 @@ public class CapabilityImportService {
                 ValidationErrors.trimToNull(n.code()), ValidationErrors.trimToNull(n.description()),
                 n.apis() == null ? List.of() : n.apis().stream().map(String::strip).filter(s -> !s.isEmpty()).distinct().toList(),
                 n.resolution() == null ? ImportNode.Resolution.CREATE : n.resolution(),
-                n.resolution() == ImportNode.Resolution.MERGE ? n.mergeTargetId() : null, n.sourceRow())).toList();
+                n.resolution() == ImportNode.Resolution.MERGE ? n.mergeTargetId() : null, n.sourceRow(),
+                cleanCodes(n.channels()), cleanCodes(n.segments()), cleanCodes(n.entities()))).toList();
         draft.setTargetParentId(update.targetParentId());
         draft.setNodes(JSON.writeValueAsString(CapabilityFileParser.ordered(clean)));
         draft.touch();
@@ -234,13 +239,20 @@ public class CapabilityImportService {
                     CapabilityView target = capabilities.get(projectId, n.mergeTargetId());
                     boolean fillCode = target.code() == null && n.code() != null;
                     boolean fillDescription = target.description() == null && n.description() != null;
-                    saved = fillCode || fillDescription
+                    // Classification merges: the existing capability keeps its values and gains the file's.
+                    List<String> channels = union(target.channels(), n.channels());
+                    List<String> segments = union(target.segments(), n.segments());
+                    List<String> entities = union(target.entities(), n.entities());
+                    boolean addClasses = channels.size() > target.channels().size() || segments.size() > target.segments().size()
+                            || entities.size() > target.entities().size();
+                    saved = fillCode || fillDescription || addClasses
                             ? capabilities.update(projectId, target.id(), new CapabilityRequest(target.name(), fillCode ? n.code() : target.code(),
-                                    fillDescription ? n.description() : target.description(), target.parentId(), null))
+                                    fillDescription ? n.description() : target.description(), target.parentId(), null, channels, segments, entities))
                             : target;
                     merged++;
                 } else {
-                    saved = capabilities.create(projectId, new CapabilityRequest(n.name(), n.code(), n.description(), parentId, null));
+                    saved = capabilities.create(projectId, new CapabilityRequest(n.name(), n.code(), n.description(), parentId, null,
+                            n.channels(), n.segments(), n.entities()));
                     created++;
                 }
             } catch (ValidationException e) {
@@ -278,6 +290,12 @@ public class CapabilityImportService {
         Map<String, CapabilityView> byPath = byPath(existing);
         CapabilityView target = draft.getTargetParentId() == null ? null : byId.get(draft.getTargetParentId());
         List<ImportNode> nodes = nodes(draft);
+        // The channels, segments and entities that can be picked (active), by upper-case code.
+        Map<ReferenceKind, Set<String>> classification = new java.util.EnumMap<>(ReferenceKind.class);
+        for (ReferenceKind kind : ReferenceKind.values()) {
+            classification.put(kind, referenceData.list(kind).stream().filter(v -> v.active())
+                    .map(v -> v.code().toUpperCase(Locale.ROOT)).collect(Collectors.toSet()));
+        }
         Map<String, String> endpointNames = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         Map<UUID, String> endpointById = new HashMap<>();
         for (EndpointView e : endpoints.list(projectId)) {
@@ -421,6 +439,17 @@ public class CapabilityImportService {
                             String.join(" › ", c.path()), c.level(), null, null));
                 }
             }
+            for (var check : List.of(Map.entry(ReferenceKind.CHANNEL, n.channels()), Map.entry(ReferenceKind.SEGMENT, n.segments()),
+                    Map.entry(ReferenceKind.ENTITY, n.entities()))) {
+                Set<String> known = classification.get(check.getKey());
+                for (String code : check.getValue()) {
+                    if (!known.contains(code.toUpperCase(Locale.ROOT))) {
+                        findings.add(new Finding(FindingType.UNKNOWN_CLASSIFICATION, Severity.ERROR, code + " is not a "
+                                + check.getKey().label().toLowerCase(Locale.ROOT) + " that can be picked: remove it, or ask an admin to add it",
+                                null, null, null, null, null));
+                    }
+                }
+            }
             String nameKey = String.join(" ", new TreeSet<>(Similarity.words(n.name())));
             for (ImportNode other : sameName.getOrDefault(nameKey.isEmpty() ? Similarity.normalize(n.name()) : nameKey, List.of())) {
                 if (other.key().equals(n.key())) continue;
@@ -437,7 +466,7 @@ public class CapabilityImportService {
             }
             views.add(new NodeView(n.key(), n.parentKey(), lvl, p, n.name(), n.code(), n.description(), n.apis(), n.resolution(),
                     n.mergeTargetId(), mergeTarget == null ? null : "L" + mergeTarget.level() + " " + String.join(" › ", mergeTarget.path()),
-                    n.sourceRow(), findings));
+                    n.sourceRow(), findings, n.channels(), n.segments(), n.entities()));
         }
 
         int create = 0, merge = 0, skip = 0, matches = 0, duplicates = 0, overlaps = 0, errors = 0;
@@ -494,5 +523,15 @@ public class CapabilityImportService {
 
     private static String pathKey(List<String> path) {
         return path.stream().map(Similarity::normalize).collect(Collectors.joining("\u0001"));
+    }
+
+    private static List<String> cleanCodes(List<String> codes) {
+        return codes == null ? List.of() : codes.stream().filter(java.util.Objects::nonNull).map(String::strip).filter(c -> !c.isEmpty()).distinct().toList();
+    }
+
+    private static List<String> union(List<String> a, List<String> b) {
+        List<String> out = new ArrayList<>(a);
+        b.stream().filter(x -> out.stream().noneMatch(y -> y.equalsIgnoreCase(x))).forEach(out::add);
+        return out;
     }
 }

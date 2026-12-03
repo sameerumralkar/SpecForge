@@ -29,6 +29,9 @@ This guide is task by task. For the technical reference (the model, the generate
 17. [Reference: expressions](#17-reference-expressions)
 18. [Reference: rule types](#18-reference-rule-types)
 19. [Tips and troubleshooting](#19-tips-and-troubleshooting)
+20. [Sign-in, roles and approval](#20-sign-in-roles-and-approval)
+21. [Versions](#21-versions)
+22. [Database design](#22-database-design)
 
 ---
 
@@ -44,6 +47,11 @@ cd frontend && npm install && npm run dev  # the app, on http://localhost:5173
 Open **http://localhost:5173**. Projects are saved in a local database file (`backend/data/`), so they
 survive restarts. To use PostgreSQL instead, run `docker compose up -d` and start the backend with
 `-Dspring-boot.run.profiles=postgres`.
+
+**Signing in.** SpecForge asks everyone to sign in. On the very first start it makes one account, **admin**,
+and writes its password to the log and to `data/initial-admin-password.txt`. Sign in with it, choose your own
+password, then add people under **Administration**. People can also sign in with the company directory (LDAP)
+or Bitbucket, if those are turned on. See [section 20](#20-sign-in-roles-and-approval).
 
 ## 2. A quick tour
 
@@ -243,6 +251,26 @@ message sent to or received from a channel). The endpoint editor has five tabs.
 
 **Diagrams:** this endpoint's sequence diagram and class diagram.
 
+### Application and repository
+
+On the **Definition** tab, two drop-downs say who owns the endpoint:
+
+- **Application**: the application it belongs to, e.g. *Payments Hub*;
+- **Repository**: the repository its code lives in, e.g. *payments/card-api*.
+
+Each is optional: choose **None** to leave it empty.
+
+- The choices come from lists that admins keep under **Administration → Applications and repositories**. This
+  needs the permission **Manage applications and repositories**, which is separate from the one for channels,
+  segments and entities. There, admins can:
+  - add a value, with an optional description;
+  - change a code: the new code is changed on every endpoint that has it;
+  - reorder values;
+  - retire a value: endpoints keep it, but it can't be chosen any more;
+  - delete a value: only if no endpoint uses it.
+- **Endpoints** (the list) has Application and Repository columns, which you can sort, filter and download.
+- They are part of the project export, and copying an endpoint keeps them.
+
 ### Implementation styles
 
 | Style | Generated as | Use it when |
@@ -310,6 +338,28 @@ Click the chip to go there.
 Capabilities, their links and the level names are part of the project export, so they travel with the
 project.
 
+### Classify capabilities: channel, segment and entity
+
+Every capability, at any level from L1 to L8, can say where it applies:
+
+| Field | What it says | Starting values |
+|---|---|---|
+| **Channel** | the channels that offer it | PIB, TMRW, PBW, WSM, DBB, IDB |
+| **Segment** | the customer segments it serves | M – Business Banking Non Bor, N – Business Banking, P – PFS Mass, Q – Multi-national Corporation, T – PFS Wealth Banking, Z – Business Banking SE Collection, E – Private Banking, B – Corporate Banking, C – Commercial Banking, J – Privilege Banking, K – Financial Institution |
+| **Entity** | the legal entities it applies to | SG – Singapore, MY – Malaysia, TH – Thailand, ID – Indonesia, VN – Vietnam |
+
+- Pick **several values** of each in the capability's **Edit** dialog. Each is optional. The selected capability shows its values under its description.
+- **Show capabilities for** (above the map) filters the tree by channel, segment and entity. A capability is
+  shown when it has at least one of the chosen values of each field you filter on. The capabilities above it are
+  shown too, for context.
+- The lists are kept by admins: **Administration → Channel, segment, entity**. Admins can:
+  - **add** a value;
+  - **change** a code or description: a new code is changed on every capability that has it;
+  - **reorder** values;
+  - **retire** a value: capabilities keep it, marked *retired*, but it can't be picked any more;
+  - **delete** a value: only if no capability uses it.
+- The values are part of the project export (`channels`, `segments`, `entities` on each capability).
+
 ### Import capabilities from Excel, CSV or JSON
 
 If your organisation already keeps its capability model in a spreadsheet or another tool, import it instead
@@ -331,7 +381,11 @@ of typing it in. Nothing in the map changes until you apply the import.
    | **JSON tree** | `name`, `code`, `description`, `apis`, `children`. A SpecForge project export works too. |
 
    In every layout, **Code**, **Description** and **APIs** columns are optional. **APIs** lists endpoint
-   names, separated by commas, to link to the capability.
+   names, separated by commas, to link to the capability. **Channel**, **Segment** and **Entity** columns (or
+   `channels`, `segments`, `entities` in JSON) are optional too. Separate several values with commas or
+   semicolons, e.g. `PIB; TMRW`. In the level-columns layout they belong to the deepest capability of the row. A
+   value that isn't in the lists blocks applying: remove it, or ask an admin to add it. When merging, the
+   existing capability keeps its values and gains the file's.
 3. The file opens as a **draft**. Drafts are saved, so you can leave and reopen them from the Capabilities
    overview. On the left is the imported tree; on the right, your existing map. Each imported capability is
    compared with the map:
@@ -425,7 +479,7 @@ what to fix.
 The project targets Spring Boot 4 and Apache Camel 4 with Java 21, and compiles as is (`mvn compile`).
 It contains:
 
-- DTOs with Bean Validation;
+- value classes (one per payload) with Bean Validation;
 - controllers, and service interfaces and implementations, or Camel routes;
 - Kafka/JMS/RabbitMQ listeners and a publisher;
 - JPA entities and repositories for the Persist rules;
@@ -435,6 +489,20 @@ It contains:
 
 A `README` in the zip lists the TODOs left for you, such as the business logic behind a CUSTOM check, and
 real URLs and credentials.
+
+**Value classes your way.** In **Overview & settings**, **Generated value classes** sets how the class made for
+each payload looks:
+
+| Setting | Default | Example |
+|---|---|---|
+| **Class name suffix** | none | `VO` makes `Order` into `OrderVO`, and every reference to it follows |
+| **Package** | `dto` | `vo` puts them in `com.acme.shop.vo` |
+| **Written as** | classes with getters and setters | **Java records**: immutable, with a `withX(...)` copy method per field |
+
+With records, the rest of the generated code follows: services and routes read fields with `amount()`, steps
+that store something in a field (an enrichment result, a loaded record) keep a changed copy, and stores build
+records from their entities. The API spec is about the API, so it keeps the payload names. The example above
+the settings shows what you'll get.
 
 ## 12. Diagrams
 
@@ -447,6 +515,50 @@ exit) and a **class diagram**, plus an overview.
 - **Generate → Diagrams:** downloads all of them in both notations.
 
 The diagrams use the same names as the generated code, so they match it.
+
+### Flows: one sequence diagram across several APIs
+
+An endpoint's sequence diagram shows one API. A **flow** shows a whole journey across APIs. For example, the
+QR payment journey:
+
+1. the merchant issues an SGQR code;
+2. the customer's app reads it and pays;
+3. FAST settles the payment;
+4. the merchant is told;
+5. the app shows the receipt.
+
+Open **Flows** in the project menu.
+
+1. **From a capability…** makes a flow with every API linked to a capability or below it. For example,
+   *Merchant QR payments* gives all the QR APIs. The order:
+   - capability by capability, as in the map;
+   - within each capability: changes first, then messages received and sent, then reads;
+   - a message an API publishes comes right after that API.
+
+   **New empty flow** starts from scratch.
+2. **Put the steps in order** with the arrows, and add or remove APIs.
+3. **Say who calls each API**: Merchant, Customer app, FAST and so on.
+   - For a message the service sends, name who receives it.
+   - For a message it receives from outside, name who sends it.
+   - Left empty, these are Client, Subscribers and Publisher.
+   - A **note** appears on the diagram at that step.
+4. **Detail:**
+   - **Every step of each API**: its checks, lookups, saves, retries and error exits;
+   - **Calls between parties only**: a one-page overview.
+5. **Save.** The diagram below updates.
+
+The APIs are linked in the diagram. A message that one API publishes goes to the broker once. A later step that
+sends or receives the same channel takes it from there. Each step is a shaded band, numbered and named after
+its API.
+
+Flow diagrams are listed with the others under **Diagrams** ("Flows across APIs") and included in **Generate →
+Diagrams**, in Mermaid and PlantUML. Flows are part of the project: they travel in the export, appear in
+**Compare with earlier output**, and go through approval like any other change. Deleting an API removes it from
+the flows that use it.
+
+The **SGQR PayNow Payments** example (`examples/sgqr-paynow-payments.specbuilder.json`) comes with two flows:
+- **QR payment journey**: every step;
+- **QR payment journey (overview)**: calls between parties only.
 
 ## 13. Compare with earlier output
 
@@ -600,3 +712,259 @@ exist shows as a warning instead.
 | "This would make payloads refer to each other in a circle" | Remove the loop, or turn on **Allow circular references** in the settings if it is intended. |
 | An imported spec lost something | Read the import warnings. They say what was simplified, and why. |
 | Diagrams show "Mermaid could not draw" | Switch to PlantUML, or show the source to see the line that failed. |
+
+## 20. Sign-in, roles and approval
+
+### Signing in
+
+The sign-in page offers each way to sign in that the server has turned on:
+
+| Way | Username and password | Set up |
+|---|---|---|
+| **SpecForge account** | made by an admin under **Administration → Users**; you choose your own password at first sign-in | always on |
+| **Company directory (LDAP)** | your network username and password, checked against LDAP or Active Directory | `specforge.auth.ldap.*` |
+| **Bitbucket** | your Bitbucket username, and your password or an HTTP access token (Data Center), or an app password (Cloud) | `specforge.auth.bitbucket.*` |
+
+SpecForge never stores directory or Bitbucket passwords.
+
+- **First sign-in.** Someone who signs in with LDAP or Bitbucket for the first time is added as a user with the
+  **Viewer** role. An admin then gives them their roles. To set their roles before they first sign in, add them
+  under **Users** with "Signs in with" set to LDAP or Bitbucket.
+- **SpecForge account passwords** have at least 10 characters, with letters and digits, and don't contain the
+  username.
+- **Lockout.** After 5 wrong passwords in a row, a SpecForge account is locked for 15 minutes. An admin can
+  unlock it sooner with **Unlock**.
+- **Your account.** Your name is at the top right. Its menu has **Change password** (SpecForge accounts),
+  **Administration** (if your role allows it) and **Sign out**.
+
+### Roles and what they allow
+
+Every action is checked on the server against the features of your roles; the pages hide or lock what you
+can't use. A person can have several roles, and has every feature of each.
+
+| Role | Can |
+|---|---|
+| **Viewer** | view projects, the library, specs, code, diagrams, the capability map and reports; download output |
+| **SA Maker** | everything a Viewer can, plus design: make changes in a working copy and submit them for approval |
+| **SA Checker** | everything a Viewer can, plus approve or reject changes made by others |
+| **Admin** | manage users, roles, channel/segment/entity values, applications and repositories, and the audit log; and make and check changes |
+
+**Administration → Roles and permissions** is the role matrix: every feature against every role. Tick a box to
+give a role a feature, then **Save**. Changes apply at once, even to people already signed in.
+
+- **New role** makes your own role, optionally starting from another role's features.
+- The four roles above can't be renamed or deleted, but their features can be changed.
+- SpecForge never lets the last person who can manage users and roles lose that: it refuses the change.
+
+**Administration → Users** links people to roles. There you can:
+- add a user;
+- reset a password: the person must change it at their next sign-in;
+- deactivate a user: they are signed out at once;
+- unlock a locked account;
+- delete a user.
+
+**Administration → Audit log** lists sign-ins (failed ones too), approvals and administration, with who and when.
+
+### Four-eyes approval
+
+A project that is in use is **live**. With four-eyes approval on (the default when people sign in), a live
+project changes only through a change that a checker approves:
+
+1. **Start a change.** On a live project, the green strip at the top says it is live; choose **Start a
+   change**. You get a **working copy**: a full copy of the project that only you can edit, with the same
+   pages as usual. Its blue strip shows which change it belongs to.
+2. **Edit the working copy** as you would the project. Nobody else sees these edits on the live project yet.
+3. **Submit it** from the change (**Review and submit** on the strip, or **Changes** in the toolbar). You can
+   **withdraw** it to keep editing, or **cancel** it, which deletes the working copy.
+4. **A checker decides.** **Changes** lists what is waiting; the badge counts those waiting for you. The
+   change shows what it does, item by item:
+   - the project settings, payloads, endpoints (with their rules), error codes, field inventory and capabilities;
+   - each item is marked **added**, **changed** or **removed**;
+   - click an item to see its content before and after, side by side.
+
+   The checker then chooses:
+   - **Approve**: the working copy replaces the live project's content. The project keeps its id, its saved
+     snapshots and the shared library's links.
+   - **Send back**, with a comment saying what to change: the maker reworks the working copy and submits it
+     again.
+
+The rules:
+- **Nobody approves their own change**, not even an admin.
+- **One open change per project** at a time.
+- **New projects** (empty, the sample, or imported) start as working copies, and go live when approved.
+- **Deleting** a project is a change too: **Ask to delete…** in the project settings.
+- **The shared library** works the same way. Adding project items to the library puts them in your own
+  working copy of the library, started for you if needed, which goes to approval like any other change.
+- **Direct edits.** A role with **Change live projects directly** skips approval: its edits to live projects
+  take effect at once. If such an edit happens after a change started, approving that change would undo it, so
+  SpecForge stops the approval. The maker then cancels the change and starts again.
+
+### Setting it up
+
+Sign-in and approval are set in the server's `specforge.yml` (or `application.yml`), under `specforge.auth`,
+and take effect after a restart:
+
+```yaml
+specforge:
+  auth:
+    enabled: true            # false: no sign-in and no approval (one person on their own computer)
+    four-eyes: true          # false: sign-in and roles, but changes go live at once
+    default-role: Viewer     # for LDAP and Bitbucket users at their first sign-in
+    initial-admin-password: ""   # empty: a random one, in the log and data/initial-admin-password.txt
+    max-failed-attempts: 5
+    lock-minutes: 15
+    ldap:
+      enabled: true
+      url: ldap://ldap.example.com:389
+      base: dc=example,dc=com
+      user-dn-pattern: uid={0},ou=people          # or a search:
+      # user-search-base: ou=users
+      # user-search-filter: (sAMAccountName={0})  # Active Directory
+      # manager-dn: cn=reader,dc=example,dc=com
+      # manager-password: ...
+    bitbucket:
+      enabled: true
+      type: DATACENTER       # or CLOUD (bitbucket.org)
+      url: https://bitbucket.example.com
+```
+
+**Administration → Sign-in** shows which ways are on. With `enabled: false`, there is no sign-in page, and
+**Administration** keeps only the channel, segment and entity lists.
+
+## 21. Versions
+
+Every **capability**, **endpoint**, **object** (payload), **field** in the field inventory and **error code**
+has a version number: 1, 2, 3 and so on.
+
+- **Version 1** is given when the item first goes live.
+- **The next version** is given each time the item changes:
+  - with four-eyes approval, when the change is approved. A change raises each item it touched by one, however
+    many times the maker saved in the working copy;
+  - otherwise, with each save that changes the item.
+- **Saving without a difference** doesn't make a new version.
+- **Working copies** are never versioned.
+
+What counts as a change to an item:
+
+| Item | Changes include |
+|---|---|
+| Endpoint | its definition, route, request and responses, security, application and repository, and its processing rules |
+| Object | its description and example, and its fields (adding, removing or changing any of them) |
+| Field | its type, checks, description, example and error codes |
+| Error code | its message, HTTP status, category and description |
+| Capability | its name, code, description, channels, segments and entities, and the APIs linked to it |
+
+Where to see versions:
+- The version shows as a chip, e.g. **v3**:
+  - next to an endpoint's or object's name;
+  - on the selected capability;
+  - on each row of the field inventory and the error codes;
+  - in a **Version** column in the Endpoints list.
+- **In a working copy**, the chip shows the live version. An item that isn't live yet shows **new**.
+- **On a change**, each item shows the version it moves to, e.g. **v2 → v3**, or **new · v1**.
+
+**History.** Click the chip to see every version of the item. Each one shows:
+- when it was made, and by whom: for an approved change, the maker, with the checker named in the note;
+- the change it came from, with **Open the change**;
+- a side-by-side view of what that version changed from the one before.
+
+Removing an item records a last version marked **removed**. If the item is added back, its history continues
+from there.
+
+Items are known by their name: an error code by its code, a capability by its path from L1, e.g.
+*Payments › Cards*. **Renaming an item, or moving a capability, starts a new history at version 1.** The old
+name's history ends with "removed".
+
+Projects that existed before versions were added get version 1 of everything when SpecForge starts.
+
+## 22. Database design
+
+**Database** in the project menu designs the project's database: tables, the links between them, indexes and
+views. Choose the database at the top: **Oracle**, **MariaDB**, **PostgreSQL** or **MySQL**. That choice is
+used for the DDL, the ER diagram's title and the generated code.
+
+### Start from your objects
+
+**Create from objects…** drafts tables from objects. The objects your Persist rules save are ticked; tick
+others if you want.
+
+- **One table per object**, named in snake case: `QrCode` becomes `qr_code`.
+- **One column per field**, in snake case: `qrType` becomes `qr_type`. Each column has a type and size, is
+  required if the field is, and is linked to its field.
+- **Primary key**: the object's `id` field. Otherwise its first required field named like `qrId` or
+  `paymentId`. Otherwise a new `id` UUID column.
+- **A field holding another object** (e.g. `merchant`) becomes a link to that object's table (`merchant_id`).
+  If the object also has a matching value field (e.g. `merchantId`), the two become one column that stores the
+  field and links.
+- **A list of objects** (e.g. `lines`) becomes a link from their table back to this one, with *on delete
+  cascade*.
+- **Nested data** with no table of its own goes into a JSON column.
+- **Links get an index.**
+- **Objects that already have a table are left alone.**
+
+### Tables
+
+Each table has a name, an optional description, and the object it stores. The columns are:
+
+| Column setting | What it does |
+|---|---|
+| **Type** | VARCHAR, CHAR, TEXT, SMALLINT, INTEGER, BIGINT, DECIMAL, BOOLEAN, DATE, TIME, TIMESTAMP, UUID, BLOB or JSON. Each database gets its own type: UUID is `UUID` in PostgreSQL and MariaDB, `RAW(16)` in Oracle and `BINARY(16)` in MySQL. |
+| **Size** | Characters for VARCHAR and CHAR; precision and scale for DECIMAL |
+| **Key**, **Required**, **Unique** | Primary key, NOT NULL and UNIQUE |
+| **Default** | A default value, written as SQL, e.g. `0` or `CURRENT_TIMESTAMP` |
+| **Stores field** | The field of the table's object that the column holds. The generated entity maps the field to this column. |
+| **Links to** | A foreign key: the table, the column (its primary key by default), and what happens when the row it points to is deleted (no action, cascade, set null or restrict) |
+| **Description** | A comment on the column in the database |
+
+**Indexes** list their columns, are optionally unique, and get a name of their own or a made-up one.
+
+- **Renaming a table** renames the links and views that use it.
+- **Deleting a table** isn't allowed while another table links to it or a view uses it.
+- **Problems** across the design are listed at the top. They don't stop you saving. They include:
+  - a link to a column that is gone;
+  - a table without a primary key;
+  - linked columns of different types;
+  - a reserved word used as a name.
+
+### Views
+
+**Build it**: choose the table it starts from, join other tables (JOIN or LEFT JOIN, on a column of the view =
+a column of the joined table), pick the columns it shows (each `table.column` or an SQL expression, with an
+optional name) and, optionally, a condition. **Write SQL** instead takes a SELECT as written. It goes into every
+database's DDL as is, so write SQL that each of your databases accepts. Each view shows the SELECT it runs.
+
+### ER diagram and DDL
+
+- **ER diagram** shows:
+  - the tables, with their columns marked PK, FK and UK;
+  - the links: one-to-many, or zero-or-one when the linking column can be empty;
+  - the views, with the tables they read.
+
+  It is in Mermaid and PlantUML, and also under **Diagrams** and in its download.
+- **DDL** writes the schema for any of the four databases:
+  - CREATE TABLE statements with keys, NOT NULL, UNIQUE and defaults;
+  - comments;
+  - foreign keys, added after all the tables, so the order of tables never matters;
+  - indexes;
+  - CREATE OR REPLACE VIEW statements.
+
+  View or copy it, or **Download .sql**.
+
+The DDL has been run on real PostgreSQL 17, MySQL 8.4, MariaDB 11.4 and Oracle 23 Free.
+
+### In the generated code
+
+- **Entities**: the generated entity for an object uses its table (`@Table(name = "qr_code")`), and each field
+  its designed column (`@Column(name = "qr_type")`). When the primary key stores one of the object's fields,
+  that field is the entity's id.
+- **Schema**: the DDL for the project's database is the Flyway migration
+  `src/main/resources/db/migration/V1__schema.sql`.
+- **Dependencies**: the project gets Flyway, Flyway's module for that database, and its JDBC driver.
+- **Running locally** with H2, as before, Hibernate makes the tables and Flyway is off.
+- **The database profile**: run with `--spring.profiles.active=oracle` (or `postgresql`, `mysql`, `mariadb`) to use
+  the real database. Set `DB_URL`, `DB_USERNAME` and `DB_PASSWORD`. Flyway then creates the schema, and Hibernate
+  only uses it.
+
+Like everything else in a project, the design travels in the export, goes through approval, shows in **Compare
+with earlier output**, and has versions: each table and view gets its next version when it changes.
+

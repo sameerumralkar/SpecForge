@@ -10,11 +10,28 @@ import java.util.UUID;
  * {@code sourceRow} is the row (or item) of the file it came from.
  */
 public record ImportNode(String key, String parentKey, String name, String code, String description, List<String> apis,
-                         Resolution resolution, java.util.UUID mergeTargetId, Integer sourceRow) {
+                         Resolution resolution, java.util.UUID mergeTargetId, Integer sourceRow,
+                         List<String> channels, List<String> segments, List<String> entities) {
 
     public enum Resolution { CREATE, MERGE, SKIP }
 
+    /** Without classification (channels, segments, entities): none. */
+    public ImportNode(String key, String parentKey, String name, String code, String description, List<String> apis,
+                      Resolution resolution, UUID mergeTargetId, Integer sourceRow) {
+        this(key, parentKey, name, code, description, apis, resolution, mergeTargetId, sourceRow, List.of(), List.of(), List.of());
+    }
+
+    public ImportNode {
+        channels = channels == null ? List.of() : channels;
+        segments = segments == null ? List.of() : segments;
+        entities = entities == null ? List.of() : entities;
+    }
+
     public ImportNode with(Resolution resolution, UUID mergeTargetId) {
-        return new ImportNode(key, parentKey, name, code, description, apis, resolution, mergeTargetId, sourceRow);
+        return new ImportNode(key, parentKey, name, code, description, apis, resolution, mergeTargetId, sourceRow, channels, segments, entities);
+    }
+
+    public ImportNode withClassification(List<String> channels, List<String> segments, List<String> entities) {
+        return new ImportNode(key, parentKey, name, code, description, apis, resolution, mergeTargetId, sourceRow, channels, segments, entities);
     }
 }

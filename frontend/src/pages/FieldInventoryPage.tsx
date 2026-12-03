@@ -1,3 +1,4 @@
+import { VersionChip } from '../components/versions/VersionChip'
 import { LibraryControls, LibraryMark, LibraryNotice } from '../components/library/LibraryControls'
 import { saveChecked } from '../lib/duplicates'
 import { useState } from 'react'
@@ -111,6 +112,7 @@ export function FieldInventoryPage() {
                   <Typography variant="body2" sx={{ fontFamily: mono.fontFamily, fontWeight: 600 }}>
                     {d.field.name}{d.field.required ? '' : '?'}
                   </Typography>
+                  <VersionChip projectId={projectId!} kind="FIELD" itemKey={d.field.name} />
                   {d.field.description && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{d.field.description}</Typography>}
                 </TableCell>
                 <TableCell>

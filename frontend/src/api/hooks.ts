@@ -30,6 +30,27 @@ export const useCapabilityMap = (projectId: string | undefined) =>
 /** The shared library: its project id, counts and uses. */
 export const useLibrary = () => useQuery({ queryKey: ['library'], queryFn: api.library })
 
+/** Who is signed in, and how sign-in works here. */
+export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: 60_000 })
+/** Channel, Segment and Entity values (for picking, and for admins to manage). */
+export const useReferenceData = () => useQuery({ queryKey: ['reference-data'], queryFn: api.referenceData, staleTime: 60_000 })
+/** Open changes (being worked on or waiting for approval), or all. */
+export const useChanges = (scope: 'open' | 'all' = 'open', enabled = true) =>
+  useQuery({ queryKey: ['changes', scope], queryFn: () => api.changes(scope), enabled, staleTime: 15_000 })
+export const useChange = (id: string) => useQuery({ queryKey: ['changes', 'one', id], queryFn: () => api.change(id), staleTime: 0 })
+
+/** The current version of every capability, endpoint, object, field and error code of a project (of its live project, for a working copy). */
+export const useVersions = (projectId: string | undefined) =>
+  useQuery({ queryKey: ['projects', projectId ?? '', 'versions'], queryFn: () => api.versions(projectId!), enabled: !!projectId, staleTime: 0 })
+
+/** A project's flows: journeys across its APIs, each drawn as one sequence diagram. */
+export const useFlows = (projectId: string | undefined) =>
+  useQuery({ queryKey: ['projects', projectId ?? '', 'flows'], queryFn: () => api.flows(projectId!), enabled: !!projectId })
+
+/** The project's database design: tables, views, the database used, and problems across it. */
+export const useDatabase = (projectId: string | undefined) =>
+  useQuery({ queryKey: ['projects', projectId ?? '', 'database'], queryFn: () => api.database(projectId!), enabled: !!projectId })
+
 export const useMeta = () => useQuery({ queryKey: keys.meta, queryFn: api.meta, staleTime: Infinity })
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: api.projects })
 export const useProject = (id: string) => useQuery({ queryKey: keys.project(id), queryFn: () => api.project(id) })

@@ -1,5 +1,5 @@
 <#import "/lib/java.ftl" as j>
-package ${project.basePackage}.dto;
+package ${project.dtoPackage};
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
@@ -16,6 +16,30 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
+<#if item.record>
+/**
+<#if item.description??>
+ * ${j.doc(item.description)}
+ *
+</#if>
+<#list item.fields as f>
+ * @param ${f.name}<#if f.description??> ${j.doc(f.description)}</#if>
+</#list>
+ */
+public record ${item.className}(<#list item.fields as f>
+<#list f.annotations as a>
+        ${a}
+</#list>
+        ${f.javaType} ${f.name}<#sep>,</#sep></#list>) {
+<#list item.fields as f>
+
+    /** A copy with a different ${f.name}. */
+    public ${item.className} ${f.with}(${f.plainType} ${f.name}) {
+        return new ${item.className}(<#list item.fields as g>${g.name}<#sep>, </#sep></#list>);
+    }
+</#list>
+}
+<#else>
 <#if item.description??>
 /** ${j.doc(item.description)} */
 </#if>
@@ -44,3 +68,4 @@ public class ${item.className} {
     }
 </#list>
 }
+</#if>

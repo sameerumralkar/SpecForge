@@ -1,5 +1,7 @@
 package dev.specbuilder.service;
 
+import dev.specbuilder.domain.ReferenceKind;
+
 import dev.specbuilder.api.dto.*;
 import dev.specbuilder.domain.Capability;
 import dev.specbuilder.domain.Endpoint;
@@ -29,8 +31,11 @@ public class CapabilityService {
     private final ProjectService projects;
     private final CapabilityRepository capabilities;
     private final EndpointRepository endpoints;
+    private final dev.specbuilder.reference.ReferenceDataService referenceData;
 
-    public CapabilityService(ProjectService projects, CapabilityRepository capabilities, EndpointRepository endpoints) {
+    public CapabilityService(ProjectService projects, CapabilityRepository capabilities, EndpointRepository endpoints,
+                             dev.specbuilder.reference.ReferenceDataService referenceData) {
+        this.referenceData = referenceData;
         this.projects = projects;
         this.capabilities = capabilities;
         this.endpoints = endpoints;
@@ -206,6 +211,13 @@ public class CapabilityService {
                     .findFirst().ifPresent(o -> errors.add("code", "already used by " + o.getName()));
         }
         errors.maxLength("description", request.description(), 4000);
+        // Classification: left out (null) on a change, it stays as it is.
+        List<String> channels = request.channels() == null ? List.copyOf(c.getChannels())
+                : referenceData.check(ReferenceKind.CHANNEL, request.channels(), c.getChannels(), "channels", errors);
+        List<String> segments = request.segments() == null ? List.copyOf(c.getSegments())
+                : referenceData.check(ReferenceKind.SEGMENT, request.segments(), c.getSegments(), "segments", errors);
+        List<String> entities = request.entities() == null ? List.copyOf(c.getEntities())
+                : referenceData.check(ReferenceKind.ENTITY, request.entities(), c.getEntities(), "entities", errors);
 
         UUID parentId = request.parentId();
         Capability parent = null;
@@ -238,6 +250,7 @@ public class CapabilityService {
         c.setName(name);
         c.setCode(code);
         c.setDescription(ValidationErrors.trimToNull(request.description()));
+        c.setClassification(channels, segments, entities);
         c.setParentId(parentId);
         int shift = level - c.getLevel();
         c.setLevel(level);
@@ -285,7 +298,7 @@ public class CapabilityService {
                 .sorted(Comparator.comparing(endpointNames::get, String.CASE_INSENSITIVE_ORDER)).toList();
         return new CapabilityView(c.getId(), c.getProject().getId(), c.getParentId(), c.getLevel(), levelNames.get(c.getLevel() - 1),
                 c.getPosition(), c.getName(), c.getCode(), c.getDescription(), tree.path(c), direct, inventory.size(),
-                tree.children(c.getId()).size());
+                tree.children(c.getId()).size(), sorted(c.getChannels()), sorted(c.getSegments()), sorted(c.getEntities()));
     }
 
     private Tree tree(UUID projectId) {
@@ -342,5 +355,9 @@ public class CapabilityService {
             for (Capability p = c; p != null; p = p.getParentId() == null ? null : byId.get(p.getParentId())) names.addFirst(p.getName());
             return names;
         }
+    }
+
+    private static List<String> sorted(java.util.Collection<String> codes) {
+        return codes.stream().sorted().toList();
     }
 }

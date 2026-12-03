@@ -56,7 +56,7 @@ public class SampleProjects {
     @Transactional
     public ProjectView createOrderService() {
         String name = ORDER_SERVICE;
-        for (int n = 2; projectRepository.existsByNameIgnoreCase(name); n++) {
+        for (int n = 2; projectRepository.liveNameTaken(name); n++) {
             name = ORDER_SERVICE + " " + n;
         }
         UUID p = projects.create(new ProjectRequest(name, "com.example.orders", "1.0.0",

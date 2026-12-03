@@ -19,9 +19,11 @@ import java.util.UUID;
 public class LibraryController {
 
     private final LibraryService library;
+    private final dev.specbuilder.changes.ChangeService changes;
 
-    public LibraryController(LibraryService library) {
+    public LibraryController(LibraryService library, dev.specbuilder.changes.ChangeService changes) {
         this.library = library;
+        this.changes = changes;
     }
 
     @GetMapping("/api/library")
@@ -38,6 +40,7 @@ public class LibraryController {
     /** Adds the project's items to the library. */
     @PostMapping("/api/projects/{projectId}/library/publish")
     public CopyResult publish(@PathVariable UUID projectId, @RequestBody Selection selection) {
-        return library.publish(projectId, selection);
+        // With approval, into the maker's working copy of the library.
+        return library.publish(projectId, selection, changes.libraryTarget());
     }
 }

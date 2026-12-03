@@ -16,9 +16,15 @@ public class ${item.className} {
 <#elseif item.idStrategy == "GENERATED_UUID">
     @jakarta.persistence.GeneratedValue(strategy = jakarta.persistence.GenerationType.UUID)
 </#if>
+<#if item.id.dbName??>
+    @jakarta.persistence.Column(name = "${item.id.dbName}")
+</#if>
     private ${item.id.javaType} ${item.id.name};
 <#list item.columns as c>
 
+<#if c.dbName??>
+    @jakarta.persistence.Column(name = "${c.dbName}")
+</#if>
     private ${c.javaType} ${c.name};
 </#list>
 <#list item.skipped as name>

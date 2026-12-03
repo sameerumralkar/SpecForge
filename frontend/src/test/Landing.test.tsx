@@ -77,10 +77,10 @@ const endpoints: EndpointsReport = {
   endpoints: [
     { projectId: 'p1', projectName: 'Shop', id: 'e1', name: 'createOrder', kind: 'REST', method: 'POST', path: '/orders', operation: null, channel: null, protocol: null,
       summary: 'Place an order', tags: ['orders'], implementationStyle: 'IMPLEMENTATION_CLASS', requestPayload: 'Order', responses: ['201 Order'],
-      messagePayload: null, parameters: 0, rules: 3, security: [], capabilities: ['L2 Ordering'] },
+      messagePayload: null, parameters: 0, rules: 3, security: [], capabilities: ['L2 Ordering'], application: 'Shop App', repository: 'shop/orders' },
     { projectId: 'p1', projectName: 'Shop', id: 'e2', name: 'orderCreated', kind: 'ASYNC', method: null, path: null, operation: 'SEND', channel: 'orders.created', protocol: 'KAFKA',
       summary: null, tags: [], implementationStyle: 'PROCESSING_ROUTE', requestPayload: null, responses: [], messagePayload: 'Order', parameters: 0, rules: 0,
-      security: [], capabilities: [] },
+      security: [], capabilities: [], application: null, repository: null },
   ],
 }
 

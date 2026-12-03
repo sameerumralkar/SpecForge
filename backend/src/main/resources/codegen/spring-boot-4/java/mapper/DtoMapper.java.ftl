@@ -1,7 +1,7 @@
 <#import "/lib/java.ftl" as j>
 package ${project.basePackage}.mapper;
 
-import ${project.basePackage}.dto.*;
+import ${project.dtoPackage}.*;
 import ${project.basePackage}.support.Expressions;
 import java.math.BigDecimal;
 import java.time.LocalDate;

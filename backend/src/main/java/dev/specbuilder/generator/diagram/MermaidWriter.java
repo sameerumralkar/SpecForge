@@ -73,12 +73,21 @@ public final class MermaidWriter {
                     case ASYNC -> "-)";
                 }).append(m.to()).append(": ").append(text(m.text())).append("\n");
                 case Note n -> sb.append(indent).append("Note over ").append(n.over()).append(": ").append(text(n.text())).append("\n");
+                case Block b when b.type() == BlockType.STEP -> {
+                    // A flow step: a shaded band, opened by a note naming the step.
+                    Section section = b.sections().get(0);
+                    sb.append(indent).append("rect rgba(66, 133, 244, 0.07)\n");
+                    sb.append(indent).append("  Note over ").append(firstParticipant(b)).append(": ").append(text(section.label())).append("\n");
+                    items(sb, section.items(), indent + "  ");
+                    sb.append(indent).append("end\n");
+                }
                 case Block b -> {
                     String keyword = switch (b.type()) {
                         case ALT -> "alt";
                         case OPT -> "opt";
                         case LOOP -> "loop";
                         case BREAK -> "break";
+                        case STEP -> "rect";
                     };
                     for (int i = 0; i < b.sections().size(); i++) {
                         Section section = b.sections().get(i);

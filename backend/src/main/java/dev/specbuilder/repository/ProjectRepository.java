@@ -10,10 +10,20 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
 
     List<Project> findAllByOrderByNameAsc();
 
-    /** Every project, the library left out. */
-    List<Project> findByLibraryFalseOrderByNameAsc();
+    /** Every live project: the library and working copies left out. */
+    List<Project> findByLibraryFalseAndDraftFalseOrderByNameAsc();
 
-    long countByLibraryFalse();
+    long countByLibraryFalseAndDraftFalse();
+
+    /** Whether a live project (not a working copy) other than those in {@code except} has the name, ignoring case. */
+    @org.springframework.data.jpa.repository.Query("select count(p) > 0 from Project p where lower(p.name) = lower(:name) "
+            + "and p.draft = false and p.id not in :except")
+    boolean liveNameTaken(@org.springframework.data.repository.query.Param("name") String name,
+                          @org.springframework.data.repository.query.Param("except") java.util.Collection<UUID> except);
+
+    default boolean liveNameTaken(String name) {
+        return liveNameTaken(name, List.of(new UUID(0, 0)));
+    }
 
     java.util.Optional<Project> findFirstByLibraryTrue();
 

@@ -11,6 +11,11 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: update
+<#if model.database??>
+  # Locally (H2) Hibernate makes the tables; the ${model.database.label} schema runs with the "${model.database.profile}" profile.
+  flyway:
+    enabled: false
+</#if>
 </#if>
 <#if features.kafka>
   kafka:
@@ -39,4 +44,23 @@ clients:
 camel:
   main:
     name: ${project.artifactId}
+</#if>
+<#if features.jpa && model.database??>
+
+---
+# The designed ${model.database.label} database: run with --spring.profiles.active=${model.database.profile}. Flyway creates the
+# schema from src/main/resources/db/migration (the database design); Hibernate only uses it.
+spring:
+  config:
+    activate:
+      on-profile: ${model.database.profile}
+  datasource:
+    url: ${r"${DB_URL:"}${model.database.jdbcUrl}}
+    username: ${r"${DB_USERNAME:"}${project.artifactId?replace("-", "_")}}
+    password: ${r"${DB_PASSWORD:}"}
+  jpa:
+    hibernate:
+      ddl-auto: none
+  flyway:
+    enabled: true
 </#if>

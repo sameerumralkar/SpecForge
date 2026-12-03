@@ -75,6 +75,16 @@ public final class Names {
         return "set" + capitalize(field);
     }
 
+    /** How a value class's field is read: getAmount() for classes, amount() for records. */
+    public static String accessor(String field, boolean records) {
+        return records ? field : getter(field);
+    }
+
+    /** A record's copy method that changes one field: withAmount(...). */
+    public static String with(String field) {
+        return "with" + capitalize(field);
+    }
+
     /** A Java string literal, quotes included. */
     /** An enum constant for an error code: PAY-001 → PAY_001. */
     public static String constant(String code) {

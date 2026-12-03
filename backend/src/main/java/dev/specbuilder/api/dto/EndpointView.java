@@ -27,5 +27,7 @@ public record EndpointView(
         MessagingProtocol protocol,
         UUID messagePayloadId,
         String messagePayloadName,
-        int ruleCount) {
+        int ruleCount,
+        String application,
+        String repository) {
 }

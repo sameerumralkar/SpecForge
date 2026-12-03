@@ -31,7 +31,7 @@ final class CapabilityFileParser {
     static final int MAX_NODES = 5000;
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private enum Role { NAME, CODE, DESCRIPTION, PARENT, LEVEL, APIS, LEVEL_NAME, LEVEL_CODE, LEVEL_DESCRIPTION }
+    private enum Role { NAME, CODE, DESCRIPTION, PARENT, LEVEL, APIS, LEVEL_NAME, LEVEL_CODE, LEVEL_DESCRIPTION, CHANNELS, SEGMENTS, ENTITIES }
 
     private record Column(int index, Role role, int level) {
     }
@@ -128,7 +128,8 @@ final class CapabilityFileParser {
         String key = "n" + (nodes.size() + 1);
         nodes.add(new ImportNode(key, parentKey, name.strip(), blankToNull(text(firstPresent(item, "code", "id", "ref"))),
                 blankToNull(text(firstPresent(item, "description", "desc", "definition"))), apis(firstPresent(item, "apis", "endpoints", "api")),
-                ImportNode.Resolution.CREATE, null, itemNumber));
+                ImportNode.Resolution.CREATE, null, itemNumber, apis(firstPresent(item, "channels", "channel")),
+                apis(firstPresent(item, "segments", "segment")), apis(firstPresent(item, "entities", "entity"))));
         JsonNode children = firstPresent(item, "children", "subCapabilities", "capabilities");
         if (children != null && children.isArray()) for (JsonNode child : children) jsonTree(child, key, nodes, counter, warnings);
     }
@@ -211,10 +212,13 @@ final class CapabilityFileParser {
                     if (description == null) description = blankToNull(cell(row, columns, Role.DESCRIPTION, 0));
                 }
                 List<String> apis = level == deepest ? apis(cell(row, columns, Role.APIS, 0)) : List.of();
+                List<String> channels = level == deepest ? apis(cell(row, columns, Role.CHANNELS, 0)) : List.of();
+                List<String> segments = level == deepest ? apis(cell(row, columns, Role.SEGMENTS, 0)) : List.of();
+                List<String> entities = level == deepest ? apis(cell(row, columns, Role.ENTITIES, 0)) : List.of();
                 if (index == null) {
                     if (nodes.size() >= MAX_NODES) throw new TableReader.UnreadableFileException("more than " + MAX_NODES + " capabilities in one file");
                     nodes.add(new ImportNode("n" + (nodes.size() + 1), parentKey, path[level], code, description, apis,
-                            ImportNode.Resolution.CREATE, null, rowNumber));
+                            ImportNode.Resolution.CREATE, null, rowNumber, channels, segments, entities));
                     index = nodes.size() - 1;
                     byPath.put(pathKey.toString(), index);
                 } else {
@@ -225,7 +229,8 @@ final class CapabilityFileParser {
                     List<String> allApis = new ArrayList<>(n.apis());
                     apis.stream().filter(a -> !allApis.contains(a)).forEach(allApis::add);
                     nodes.set(index, new ImportNode(n.key(), n.parentKey(), n.name(), n.code() != null ? n.code() : code,
-                            n.description() != null ? n.description() : description, allApis, n.resolution(), null, n.sourceRow()));
+                            n.description() != null ? n.description() : description, allApis, n.resolution(), null, n.sourceRow(),
+                            union(n.channels(), channels), union(n.segments(), segments), union(n.entities(), entities)));
                 }
                 parentKey = nodes.get(index).key();
             }
@@ -279,7 +284,8 @@ final class CapabilityFileParser {
             }
         }
         List<ImportNode> out = new ArrayList<>();
-        for (ImportNode n : nodes) out.add(new ImportNode(n.key(), parentOf.get(n.key()), n.name(), n.code(), n.description(), n.apis(), n.resolution(), null, n.sourceRow()));
+        for (ImportNode n : nodes) out.add(new ImportNode(n.key(), parentOf.get(n.key()), n.name(), n.code(), n.description(), n.apis(), n.resolution(), null, n.sourceRow(),
+                n.channels(), n.segments(), n.entities()));
         return ordered(out);
     }
 
@@ -319,7 +325,8 @@ final class CapabilityFileParser {
     private static ImportNode node(List<ImportNode> nodes, String parentKey, String name, List<Column> columns, List<String> row, int rowNumber) {
         if (nodes.size() >= MAX_NODES) throw new TableReader.UnreadableFileException("more than " + MAX_NODES + " capabilities in one file");
         return new ImportNode("n" + (nodes.size() + 1), parentKey, name, blankToNull(cell(row, columns, Role.CODE, 0)),
-                blankToNull(cell(row, columns, Role.DESCRIPTION, 0)), apis(cell(row, columns, Role.APIS, 0)), ImportNode.Resolution.CREATE, null, rowNumber);
+                blankToNull(cell(row, columns, Role.DESCRIPTION, 0)), apis(cell(row, columns, Role.APIS, 0)), ImportNode.Resolution.CREATE, null, rowNumber,
+                apis(cell(row, columns, Role.CHANNELS, 0)), apis(cell(row, columns, Role.SEGMENTS, 0)), apis(cell(row, columns, Role.ENTITIES, 0)));
     }
 
     /** Tree order: each node followed by its children, keeping the file's order among siblings. */
@@ -388,8 +395,18 @@ final class CapabilityFileParser {
             case "parent", "parent code", "parent id", "parent name", "parent capability" -> new Column(index, Role.PARENT, 0);
             case "level", "lvl", "tier", "depth" -> new Column(index, Role.LEVEL, 0);
             case "apis", "api", "endpoints", "endpoint", "operations", "linked apis" -> new Column(index, Role.APIS, 0);
+            case "channel", "channels" -> new Column(index, Role.CHANNELS, 0);
+            case "segment", "segments", "customer segment", "customer segments" -> new Column(index, Role.SEGMENTS, 0);
+            case "entity", "entities", "legal entity", "legal entities", "country", "countries" -> new Column(index, Role.ENTITIES, 0);
             default -> null;
         };
+    }
+
+    /** Both lists, without repeats, in order. */
+    private static List<String> union(List<String> a, List<String> b) {
+        List<String> out = new ArrayList<>(a);
+        b.stream().filter(x -> out.stream().noneMatch(y -> y.equalsIgnoreCase(x))).forEach(out::add);
+        return out;
     }
 
     private static boolean has(List<Column> columns, Role role) {

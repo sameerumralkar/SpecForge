@@ -9,5 +9,5 @@ import java.util.UUID;
  */
 public record CapabilityView(UUID id, UUID projectId, UUID parentId, int level, String levelName, int position, String name,
                              String code, String description, List<String> path, List<UUID> endpointIds, int apiCount,
-                             int childCount) {
+                             int childCount, List<String> channels, List<String> segments, List<String> entities) {
 }

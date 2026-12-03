@@ -18,7 +18,23 @@ public class ProjectController {
     private final ProjectService projects;
     private final SampleProjects samples;
 
-    public ProjectController(ProjectService projects, SampleProjects samples) {
+    private final dev.specbuilder.changes.ChangeService changes;
+
+    private dev.specbuilder.versions.VersionService versions;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setVersions(dev.specbuilder.versions.VersionService versions) {
+        this.versions = versions;
+    }
+
+    /** A project that went live at once (no approval) starts at version 1 of everything. */
+    private ProjectView versioned(ProjectView p) {
+        if (!p.draft()) versions.baseline(p.id(), null);
+        return p;
+    }
+
+    public ProjectController(ProjectService projects, SampleProjects samples, dev.specbuilder.changes.ChangeService changes) {
+        this.changes = changes;
         this.projects = projects;
         this.samples = samples;
     }
@@ -35,7 +51,7 @@ public class ProjectController {
 
     @PostMapping
     public ResponseEntity<ProjectView> create(@RequestBody ProjectRequest request) {
-        ProjectView created = projects.create(request);
+        ProjectView created = versioned(changes.adoptIfNeeded(projects.create(request)));
         return ResponseEntity.created(URI.create("/api/projects/" + created.id())).body(created);
     }
 
@@ -53,7 +69,7 @@ public class ProjectController {
     /** Creates a fresh copy of the "Order Service" sample project. */
     @PostMapping("/samples/order-service")
     public ResponseEntity<ProjectView> createSample() {
-        ProjectView created = samples.createOrderService();
+        ProjectView created = versioned(changes.adoptIfNeeded(samples.createOrderService()));
         return ResponseEntity.created(URI.create("/api/projects/" + created.id())).body(created);
     }
 }

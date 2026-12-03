@@ -68,7 +68,7 @@
 <#elseif p.eventType == s.inType>
         ${p.eventType} event = current;
 <#else>
-        ${p.eventType} event = new ${p.eventType}(); // TODO: fill in the event
+        ${p.eventType} event = ${model.newDto[p.eventType]!("new " + p.eventType + "()")}; // TODO: fill in the event
 </#if>
 <#if p.protocol == "KAFKA">
         messaging.sendKafka("${p.destination}", ${p.keyExpr}, event);

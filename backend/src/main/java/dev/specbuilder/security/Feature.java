@@ -1,0 +1,76 @@
+package dev.specbuilder.security;
+
+import java.util.EnumSet;
+import java.util.Set;
+
+/**
+ * What a role can be allowed to do. The role matrix (roles × features) is edited by admins; every API request is
+ * checked against the features of the signed-in user's roles.
+ */
+public enum Feature {
+    // Viewing
+    PROJECT_VIEW("Viewing", "View projects", "Open projects, the shared library, specs, generated code, diagrams and the capability map."),
+    REPORTS_VIEW("Viewing", "View reports", "Open the reports across projects."),
+    CODE_DOWNLOAD("Viewing", "Download specs and code", "Download the spec, code and diagram zips, and save snapshots."),
+
+    // Designing (in a working copy, or directly when allowed)
+    PROJECT_CREATE("Designing", "Create and import projects", "New project, the sample, and import from files."),
+    PROJECT_SETTINGS("Designing", "Change project settings", "Name, package, version, styles and generated value classes."),
+    PROJECT_DELETE("Designing", "Delete projects", "Ask for a project to be deleted (or delete it, with direct editing)."),
+    CAPABILITY_EDIT("Designing", "Edit capabilities", "The capability map, its levels, classification, API links and imports."),
+    ENDPOINT_EDIT("Designing", "Edit endpoints", "Create, change, copy and delete endpoints."),
+    RULE_EDIT("Designing", "Edit processing rules", "The steps each endpoint runs."),
+    OBJECT_EDIT("Designing", "Edit objects and structures", "Payloads: inventory objects, requests, responses and messages; using library items."),
+    FIELD_INVENTORY_EDIT("Designing", "Edit the field inventory", "Ready-made fields and their checks."),
+    ERROR_CODE_EDIT("Designing", "Edit error codes", "The error-code inventory and its links."),
+    LIBRARY_EDIT("Designing", "Edit the shared library", "Change the shared library, and add project items to it."),
+    DATABASE_EDIT("Designing", "Edit the database design", "Tables, columns, keys, links between tables, indexes and views; the database used."),
+
+    // Four-eyes approval
+    CHANGE_SUBMIT("Approval", "Make changes (maker)", "Start a change on a live project, and submit it for approval."),
+    CHANGE_APPROVE("Approval", "Approve changes (checker)", "Approve or reject changes made by others (never your own)."),
+    DIRECT_EDIT("Approval", "Change live projects directly", "Skip approval: edit live projects and the library straight away."),
+
+    // Administration
+    USER_ADMIN("Administration", "Manage users", "Create users, reset passwords, activate or deactivate them, and assign their roles."),
+    ROLE_ADMIN("Administration", "Manage roles", "Create roles and choose which features each role has."),
+    REFERENCE_DATA_ADMIN("Administration", "Manage channels, segments and entities", "The values that classify capabilities."),
+    APPLICATION_ADMIN("Administration", "Manage applications and repositories", "The applications and repositories endpoints are assigned to."),
+    AUDIT_VIEW("Administration", "View the audit log", "Sign-ins, approvals and administration, with who and when.");
+
+    private final String group;
+    private final String label;
+    private final String description;
+
+    Feature(String group, String label, String description) {
+        this.group = group;
+        this.label = label;
+        this.description = description;
+    }
+
+    public String group() { return group; }
+    public String label() { return label; }
+    public String description() { return description; }
+
+    /** The Spring Security authority for this feature. */
+    public String authority() {
+        return "FEATURE_" + name();
+    }
+
+    public static final Set<Feature> VIEWER = EnumSet.of(PROJECT_VIEW, REPORTS_VIEW, CODE_DOWNLOAD);
+
+    public static final Set<Feature> MAKER = union(VIEWER, EnumSet.of(PROJECT_CREATE, PROJECT_SETTINGS, PROJECT_DELETE,
+            CAPABILITY_EDIT, ENDPOINT_EDIT, RULE_EDIT, OBJECT_EDIT, FIELD_INVENTORY_EDIT, ERROR_CODE_EDIT, LIBRARY_EDIT, DATABASE_EDIT, CHANGE_SUBMIT));
+
+    public static final Set<Feature> CHECKER = union(VIEWER, EnumSet.of(CHANGE_APPROVE));
+
+    /** Everything but changing live projects directly: admins go through approval too, unless a role is given DIRECT_EDIT. */
+    public static final Set<Feature> ADMIN = union(EnumSet.complementOf(EnumSet.of(DIRECT_EDIT)), EnumSet.noneOf(Feature.class));
+
+    private static Set<Feature> union(Set<Feature> a, Set<Feature> b) {
+        EnumSet<Feature> out = EnumSet.noneOf(Feature.class);
+        out.addAll(a);
+        out.addAll(b);
+        return out;
+    }
+}

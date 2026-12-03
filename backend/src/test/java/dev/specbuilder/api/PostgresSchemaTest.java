@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Skipped when Docker is not available.
  */
 @Testcontainers(disabledWithoutDocker = true)
-@SpringBootTest(properties = "specbuilder.seed-sample=false")
+@SpringBootTest(properties = {"specbuilder.seed-sample=false", "specforge.auth.enabled=false"})
 class PostgresSchemaTest extends ApiTestSupport {
 
     @Container

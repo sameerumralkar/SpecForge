@@ -2,7 +2,7 @@
 <#import "/lib/impl-steps.ftl" as steps>
 package ${project.basePackage}.service;
 
-import ${project.basePackage}.dto.*;
+import ${project.dtoPackage}.*;
 import ${project.basePackage}.error.*;
 <#if features.jpa>
 import ${project.basePackage}.persistence.*;

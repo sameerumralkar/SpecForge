@@ -36,6 +36,17 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    /** Four-eyes approval doesn't allow this as asked: 409, with a code saying what to do instead. */
+    @ExceptionHandler(dev.specbuilder.changes.ChangeConflict.class)
+    ProblemDetail change(dev.specbuilder.changes.ChangeConflict e) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+        problem.setTitle("Needs approval");
+        problem.setProperty("code", e.code());
+        if (e.projectId() != null) problem.setProperty("projectId", e.projectId());
+        if (e.changeId() != null) problem.setProperty("changeId", e.changeId());
+        return problem;
+    }
+
     @ExceptionHandler(NotFoundException.class)
     ProblemDetail notFound(NotFoundException e) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());

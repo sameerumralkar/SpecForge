@@ -1,3 +1,4 @@
+import { VersionChip } from '../components/versions/VersionChip'
 import { saveChecked } from '../lib/duplicates'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
@@ -86,6 +87,7 @@ function PayloadPageContent({ projectId, payload, payloads }: { projectId: strin
       <EditorHeader
         help="payload"
         title={payload.name}
+        chips={<VersionChip projectId={projectId!} kind="OBJECT" itemKey={payload.name} />}
         subtitle={payload.role === 'OBJECT' ? 'Inventory object' : 'Structure'}
         dirty={dirty}
         saving={saving}

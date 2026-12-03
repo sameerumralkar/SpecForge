@@ -16,7 +16,32 @@ import java.util.List;
  */
 public record ProjectExport(String format, Integer version, ProjectData project, List<PayloadData> payloads,
                             List<EndpointData> endpoints, List<ErrorCodeData> errorCodes, List<FieldData> fieldInventory,
-                            List<String> capabilityLevels, List<CapabilityData> capabilities) {
+                            List<String> capabilityLevels, List<CapabilityData> capabilities, List<FlowData> flows,
+                            dev.specbuilder.database.DbModel.Design database) {
+
+    /** Before the database design. */
+    public ProjectExport(String format, Integer version, ProjectData project, List<PayloadData> payloads, List<EndpointData> endpoints,
+                         List<ErrorCodeData> errorCodes, List<FieldData> fieldInventory, List<String> capabilityLevels,
+                         List<CapabilityData> capabilities, List<FlowData> flows) {
+        this(format, version, project, payloads, endpoints, errorCodes, fieldInventory, capabilityLevels, capabilities, flows, null);
+    }
+
+    public ProjectExport(String format, Integer version, ProjectData project, List<PayloadData> payloads, List<EndpointData> endpoints,
+                         List<ErrorCodeData> errorCodes, List<FieldData> fieldInventory, List<String> capabilityLevels,
+                         List<CapabilityData> capabilities) {
+        this(format, version, project, payloads, endpoints, errorCodes, fieldInventory, capabilityLevels, capabilities, null);
+    }
+
+    /** A journey across the APIs, each step by endpoint name, with who calls it and an optional note. */
+    /** {@code detail}: CALLS for calls between parties only; left out, every step. */
+    public record FlowData(String name, String description, List<FlowStepData> steps, dev.specbuilder.domain.Flow.Detail detail) {
+        public FlowData(String name, String description, List<FlowStepData> steps) {
+            this(name, description, steps, null);
+        }
+    }
+
+    public record FlowStepData(String endpoint, String actor, String note) {
+    }
 
     public ProjectExport(String format, Integer version, ProjectData project, List<PayloadData> payloads, List<EndpointData> endpoints,
                          List<ErrorCodeData> errorCodes, List<FieldData> fieldInventory) {
@@ -36,7 +61,11 @@ public record ProjectExport(String format, Integer version, ProjectData project,
      * A functional capability, with the capabilities below it nested in {@code children} (up to eight levels)
      * and the APIs linked to it by endpoint name.
      */
-    public record CapabilityData(String name, String code, String description, List<String> apis, List<CapabilityData> children) {
+    public record CapabilityData(String name, String code, String description, List<String> apis, List<CapabilityData> children,
+                                 List<String> channels, List<String> segments, List<String> entities) {
+        public CapabilityData(String name, String code, String description, List<String> apis, List<CapabilityData> children) {
+            this(name, code, description, apis, children, null, null, null);
+        }
     }
 
     /** An entry of the error-code inventory. Fields, rules and checks refer to it by {@code code}. */
@@ -46,8 +75,14 @@ public record ProjectExport(String format, Integer version, ProjectData project,
     public static final String FORMAT = "spec-builder/project";
     public static final int VERSION = 1;
 
+    /** {@code dtoSuffix}, {@code dtoPackage} and {@code dtoStyle}: how the generated value classes look (left out: the defaults). */
     public record ProjectData(String name, String basePackage, String version, String description,
-                              ImplementationStyle defaultImplementationStyle, Boolean allowCircularReferences) {
+                              ImplementationStyle defaultImplementationStyle, Boolean allowCircularReferences,
+                              String dtoSuffix, String dtoPackage, dev.specbuilder.domain.DtoStyle dtoStyle) {
+        public ProjectData(String name, String basePackage, String version, String description,
+                           ImplementationStyle defaultImplementationStyle, Boolean allowCircularReferences) {
+            this(name, basePackage, version, description, defaultImplementationStyle, allowCircularReferences, null, null, null);
+        }
     }
 
     /** {@code role} may be left out (older exports): payloads other payloads use as a field type become OBJECTs. */
@@ -85,6 +120,15 @@ public record ProjectExport(String format, Integer version, ProjectData project,
                                ImplementationStyle implementationStyle, List<ParameterDto> parameters,
                                HttpMethod httpMethod, String path, String requestPayload, List<ResponseData> responses,
                                List<SecurityScheme> security, String channel, AsyncOperation operation,
-                               MessagingProtocol protocol, String messagePayload, List<RuleData> rules) {
+                               MessagingProtocol protocol, String messagePayload, List<RuleData> rules, String application,
+                               String repository) {
+
+        public EndpointData(EndpointKind kind, String name, String summary, String description, List<String> tags,
+                            ImplementationStyle implementationStyle, List<ParameterDto> parameters, HttpMethod httpMethod, String path,
+                            String requestPayload, List<ResponseData> responses, List<SecurityScheme> security, String channel,
+                            AsyncOperation operation, MessagingProtocol protocol, String messagePayload, List<RuleData> rules) {
+            this(kind, name, summary, description, tags, implementationStyle, parameters, httpMethod, path, requestPayload, responses,
+                    security, channel, operation, protocol, messagePayload, rules, null, null);
+        }
     }
 }

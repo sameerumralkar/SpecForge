@@ -2,7 +2,7 @@
 <#import "/lib/route-steps.ftl" as steps>
 package ${project.basePackage}.route;
 
-import ${project.basePackage}.dto.*;
+import ${project.dtoPackage}.*;
 import ${project.basePackage}.error.*;
 <#if features.jpa>
 import ${project.basePackage}.persistence.*;
@@ -64,7 +64,7 @@ public class ${item.className} extends RouteBuilder {
             .setHeader("X-Error-Code", constant("${o.errorCode}"))</#if>
             .setBody(constant("${j.doc(o.message)?j_string}"))<#elseif (o.fallback!"") == "DEFAULT_RESPONSE">
             .handled(true)
-            .process(exchange -> exchange.getMessage().setBody(<#if o.defaultType??>new ${o.defaultType}()<#else>null</#if>))</#if>;
+            .process(exchange -> exchange.getMessage().setBody(<#if o.defaultType??>${model.newDto[o.defaultType]!("new " + o.defaultType + "()")}<#else>null</#if>))</#if>;
 
 </#list>
         from("${item.fromUri}")

@@ -1,3 +1,4 @@
+import { ClassificationPicker } from '../components/capabilities/Classification'
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import {
@@ -34,7 +35,12 @@ type Filter = 'all' | 'attention' | 'DUPLICATE' | 'OVERLAP' | 'ERROR' | 'CREATE'
 const toNode = (n: ImportNodeView): ImportNode => ({
   key: n.key, parentKey: n.parentKey, name: n.name, code: n.code, description: n.description, apis: n.apis,
   resolution: n.resolution, mergeTargetId: n.mergeTargetId, sourceRow: n.sourceRow,
+  channels: n.channels ?? [], segments: n.segments ?? [], entities: n.entities ?? [],
 })
+
+/** "Channel PIB, TMRW · Entity SG" for a row of the import. */
+const classes = (n: ImportNode) => [['Channel', n.channels], ['Segment', n.segments], ['Entity', n.entities]]
+  .filter(([, v]) => (v as string[] | undefined)?.length).map(([k, v]) => `${k} ${(v as string[]).join(', ')}`).join(' · ')
 
 /**
  * An imported capability file, as a draft: its tree beside the existing map, every possible duplicate and
@@ -227,6 +233,7 @@ export function CapabilityImportPage() {
                       <Typography variant="caption" color="text.secondary" sx={{ pl: depth(n) * 1.5, display: 'block', mt: 0.5 }}>
                         {n.sourceRow != null && `Row ${n.sourceRow}`}
                         {n.apis.length > 0 && ` · APIs: ${n.apis.join(', ')}`}
+                        {classes(n) && ` · ${classes(n)}`}
                         {n.description && ` · ${n.description.length > 80 ? n.description.slice(0, 77) + '…' : n.description}`}
                       </Typography>
                     </TableCell>
@@ -386,6 +393,7 @@ function NodeDialog({ open, node, parentKey, nodes, apis, onClose, onSave }: {
   }
   const start = () => setDraft(node ? toNode(node) : {
     key: `new-${Date.now()}`, parentKey: parentKey ?? null, name: '', code: null, description: null, apis: [], resolution: 'CREATE', mergeTargetId: null, sourceRow: null,
+    channels: [], segments: [], entities: [],
   })
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth slotProps={{ transition: { onEnter: start } }}>
@@ -407,6 +415,8 @@ function NodeDialog({ open, node, parentKey, nodes, apis, onClose, onSave }: {
               renderValue={(values, getItemProps) => values.map((v, index) => <Chip size="small" label={v} {...getItemProps({ index })} key={v} />)}
               renderInput={(params) => <TextField {...params} label="APIs to link" placeholder="Endpoint name"
                 helperText="Linked to the capability when the import is applied" />} />
+            <ClassificationPicker value={{ channels: draft.channels ?? [], segments: draft.segments ?? [], entities: draft.entities ?? [] }}
+              onChange={(v) => setDraft({ ...draft, ...v })} />
           </Stack>
         </DialogContent>
       )}

@@ -1,7 +1,7 @@
 <#import "/lib/java.ftl" as j>
 package ${project.basePackage}.service;
 
-import ${project.basePackage}.dto.*;
+import ${project.dtoPackage}.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;

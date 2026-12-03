@@ -24,8 +24,9 @@ files:
   - { template: static/gitignore, output: .gitignore, copy: true }
   - { template: README.md.ftl, output: README.md }
   - { template: application.yml.ftl, output: src/main/resources/application.yml }
+  - { template: schema.sql.ftl, when: "model.database??", output: src/main/resources/db/migration/V1__schema.sql }
   - { template: java/Application.java.ftl, output: "src/main/java/${project.packagePath}/${project.appClass}.java" }
-  - { template: java/dto/Dto.java.ftl, each: dtos, output: "src/main/java/${project.packagePath}/dto/${item.className}.java" }
+  - { template: java/dto/Dto.java.ftl, each: dtos, output: "src/main/java/${project.dtoPath}/${item.className}.java" }
   - { template: java/web/Controller.java.ftl, each: groups, when: item.hasController(), output: "src/main/java/${project.packagePath}/web/${item.controllerClass}.java" }
   - { template: java/service/Service.java.ftl, each: groups, when: item.hasService(), output: "src/main/java/${project.packagePath}/service/${item.serviceClass}.java" }
   - { template: java/service/ServiceImpl.java.ftl, each: groups, when: item.hasService(), primary: true, output: "src/main/java/${project.packagePath}/service/${item.serviceImplClass}.java" }

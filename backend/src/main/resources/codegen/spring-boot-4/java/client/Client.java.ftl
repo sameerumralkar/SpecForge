@@ -1,6 +1,6 @@
 package ${project.basePackage}.client;
 
-import ${project.basePackage}.dto.*;
+import ${project.dtoPackage}.*;
 import ${project.basePackage}.error.DownstreamTimeoutException;
 import ${project.basePackage}.error.DownstreamUnavailableException;
 import java.net.SocketTimeoutException;

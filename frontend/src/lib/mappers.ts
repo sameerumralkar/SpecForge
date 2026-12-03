@@ -31,4 +31,6 @@ export const toEndpointRequest = (e: Endpoint): EndpointRequest => ({
   operation: e.operation ?? null,
   protocol: e.protocol ?? null,
   messagePayloadId: e.messagePayloadId ?? null,
+  application: e.application ?? '',
+  repository: e.repository ?? '',
 })

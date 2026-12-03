@@ -35,8 +35,12 @@ public class EndpointService {
 
     private final dev.specbuilder.repository.CapabilityRepository capabilities;
 
+    private final dev.specbuilder.reference.ReferenceDataService referenceData;
+
     public EndpointService(ProjectService projectService, EndpointRepository endpoints, PayloadRepository payloads,
-                           dev.specbuilder.repository.CapabilityRepository capabilities) {
+                           dev.specbuilder.repository.CapabilityRepository capabilities,
+                           dev.specbuilder.reference.ReferenceDataService referenceData) {
+        this.referenceData = referenceData;
         this.capabilities = capabilities;
         this.projectService = projectService;
         this.endpoints = endpoints;
@@ -92,6 +96,8 @@ public class EndpointService {
         copy.setSummary(source.getSummary());
         copy.setDescription(source.getDescription());
         copy.setImplementationStyle(source.getImplementationStyle());
+        copy.setApplication(source.getApplication());
+        copy.setRepository(source.getRepository());
         copy.getTags().addAll(source.getTags());
         source.getParameters().forEach(p -> copy.getParameters().add(p.copy()));
         if (source.getKind() == EndpointKind.REST) {
@@ -216,8 +222,15 @@ public class EndpointService {
                 messagePayload = payload(request.messagePayloadId(), "messagePayloadId", projectPayloads, errors);
             }
         }
+        // Application and repository: left out, they stay; empty, they are cleared.
+        String application = request.application() == null ? target.getApplication()
+                : referenceData.checkOne(dev.specbuilder.domain.ReferenceKind.APPLICATION, request.application(), target.getApplication(), "application", errors);
+        String repository = request.repository() == null ? target.getRepository()
+                : referenceData.checkOne(dev.specbuilder.domain.ReferenceKind.REPOSITORY, request.repository(), target.getRepository(), "repository", errors);
         errors.throwIfAny();
 
+        target.setApplication(application);
+        target.setRepository(repository);
         target.setKind(kind);
         target.setName(name);
         target.setSummary(ValidationErrors.trimToNull(request.summary()));

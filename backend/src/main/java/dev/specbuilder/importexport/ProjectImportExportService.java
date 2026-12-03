@@ -35,6 +35,18 @@ public class ProjectImportExportService {
     private final ErrorCodeService errorCodes;
     private final FieldDefinitionService fieldDefinitions;
     private final CapabilityService capabilities;
+    private dev.specbuilder.flows.FlowService flows;
+    private dev.specbuilder.database.DatabaseService database;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setDatabase(@org.springframework.context.annotation.Lazy dev.specbuilder.database.DatabaseService database) {
+        this.database = database;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setFlows(@org.springframework.context.annotation.Lazy dev.specbuilder.flows.FlowService flows) {
+        this.flows = flows;
+    }
 
     public ProjectImportExportService(ProjectService projects, ProjectRepository projectRepository, PayloadService payloads,
                                       EndpointService endpoints, RuleService rules, ErrorCodeService errorCodes,
@@ -77,17 +89,52 @@ public class ProjectImportExportService {
                         e.security(), e.channel(), e.operation(), e.protocol(), e.messagePayloadName(),
                         rules.chain(projectId, e.id()).rules().stream()
                                 .map(r -> new RuleData(r.type(), r.name(), r.condition(),
-                                        codeIdsToCodes(idsToNames(r.config(), names), codeNames), codes(r.errorCodeIds(), codeNames))).toList()))
+                                        codeIdsToCodes(idsToNames(r.config(), names), codeNames), codes(r.errorCodeIds(), codeNames))).toList(), e.application(), e.repository()))
                 .toList();
 
         return new ProjectExport(ProjectExport.FORMAT, ProjectExport.VERSION,
                 new ProjectData(p.name(), p.basePackage(), p.version(), p.description(), p.defaultImplementationStyle(),
-                        p.allowCircularReferences()),
+                        p.allowCircularReferences(), p.dtoSuffix(), p.dtoPackage().equals("dto") ? null : p.dtoPackage(),
+                        p.dtoStyle() == dev.specbuilder.domain.DtoStyle.CLASS ? null : p.dtoStyle()),
                 payloadData, endpointData,
                 codeViews.stream().map(c -> new ErrorCodeData(c.code(), c.message(), c.httpStatus(), c.category(), c.description())).toList(),
                 fieldInventory.isEmpty() ? null : fieldInventory,
                 levels.equals(CapabilityService.DEFAULT_LEVELS) ? null : levels,
-                capabilityTree.isEmpty() ? null : capabilityTree);
+                capabilityTree.isEmpty() ? null : capabilityTree,
+                flowData(projectId), databaseData(projectId));
+    }
+
+    /** The design, or null when there is none and the database is the default. */
+    private dev.specbuilder.database.DbModel.Design databaseData(UUID projectId) {
+        dev.specbuilder.database.DbModel.Design d = database.design(projectId);
+        return d.isEmpty() && d.dialect() == dev.specbuilder.domain.DbDialect.POSTGRESQL ? null : d;
+    }
+
+    private List<FlowData> flowData(UUID projectId) {
+        List<FlowData> out = flows.list(projectId).stream().map(f -> new FlowData(f.name(), f.description(),
+                f.steps().stream().filter(st -> st.endpointName() != null)
+                        .map(st -> new FlowStepData(st.endpointName(), st.actor(), st.note())).toList(),
+                f.detail() == dev.specbuilder.domain.Flow.Detail.FULL ? null : f.detail())).toList();
+        return out.isEmpty() ? null : out;
+    }
+
+    private void importFlows(UUID projectId, List<FlowData> list) {
+        if (list == null) return;
+        Map<String, UUID> endpointIds = new HashMap<>();
+        endpoints.list(projectId).forEach(e -> endpointIds.put(e.name(), e.id()));
+        for (int i = 0; i < list.size(); i++) {
+            FlowData f = list.get(i);
+            String at = "flows[" + i + "]";
+            List<dev.specbuilder.flows.FlowService.StepRequest> steps = new ArrayList<>();
+            List<FlowStepData> data = f.steps() == null ? List.of() : f.steps();
+            for (int j = 0; j < data.size(); j++) {
+                UUID id = endpointIds.get(data.get(j).endpoint());
+                if (id == null) throw ValidationErrors.single(at + ".steps[" + j + "].endpoint", "refers to API '" + data.get(j).endpoint() + "', which is not in the file");
+                steps.add(new dev.specbuilder.flows.FlowService.StepRequest(id, data.get(j).actor(), data.get(j).note()));
+            }
+            int position = i;
+            prefixed(at, () -> flows.create(projectId, new dev.specbuilder.flows.FlowService.FlowRequest(f.name(), f.description(), position, steps, f.detail())));
+        }
     }
 
     /** The capabilities below {@code parentId} (null: the L1 ones), nested. */
@@ -95,7 +142,8 @@ public class ProjectImportExportService {
         return all.stream().filter(c -> Objects.equals(c.parentId(), parentId))
                 .map(c -> new CapabilityData(c.name(), c.code(), c.description(),
                         c.endpointIds().stream().map(endpointNames::get).filter(Objects::nonNull).toList(),
-                        nullIfEmpty(capabilityTree(all, c.id(), endpointNames))))
+                        nullIfEmpty(capabilityTree(all, c.id(), endpointNames)),
+                        nullIfEmpty(c.channels()), nullIfEmpty(c.segments()), nullIfEmpty(c.entities())))
                 .toList();
     }
 
@@ -208,8 +256,30 @@ public class ProjectImportExportService {
         }
         String name = freeName(nameOverride != null && !nameOverride.isBlank() ? nameOverride.strip() : p.name());
         UUID projectId = prefixed("project", () -> projects.create(new ProjectRequest(name, p.basePackage(), p.version(),
-                p.description(), p.defaultImplementationStyle(), Boolean.TRUE.equals(p.allowCircularReferences())))).id();
+                p.description(), p.defaultImplementationStyle(), Boolean.TRUE.equals(p.allowCircularReferences()),
+                p.dtoSuffix(), p.dtoPackage(), p.dtoStyle()))).id();
+        fill(projectId, data);
+        return projects.get(projectId);
+    }
 
+    /**
+     * Replaces an existing project's content with an export's (four-eyes approval: the working copy onto the live
+     * project). The project must have been emptied first ({@link ProjectService#clearContent}); with {@code settings}
+     * its name and settings are taken from the export too.
+     */
+    @Transactional
+    public void loadInto(UUID projectId, ProjectExport data, boolean settings) {
+        ProjectData p = data.project();
+        if (settings) {
+            prefixed("project", () -> projects.update(projectId, new ProjectRequest(p.name(), p.basePackage(), p.version(),
+                    p.description(), p.defaultImplementationStyle(), Boolean.TRUE.equals(p.allowCircularReferences()),
+                    p.dtoSuffix(), p.dtoPackage() == null ? "dto" : p.dtoPackage(),
+                    p.dtoStyle() == null ? dev.specbuilder.domain.DtoStyle.CLASS : p.dtoStyle())));
+        }
+        fill(projectId, data);
+    }
+
+    private void fill(UUID projectId, ProjectExport data) {
         List<ErrorCodeData> codeData = data.errorCodes() == null ? List.of() : data.errorCodes();
         Map<String, UUID> codeIds = new HashMap<>();
         for (int i = 0; i < codeData.size(); i++) {
@@ -268,7 +338,8 @@ public class ProjectImportExportService {
             }
             EndpointRequest request = new EndpointRequest(e.kind(), e.name(), e.summary(), e.description(), e.tags(),
                     e.implementationStyle(), e.parameters(), e.httpMethod(), e.path(), ref(ids, e.requestPayload(), at + ".requestPayload"),
-                    responses, e.security(), e.channel(), e.operation(), e.protocol(), ref(ids, e.messagePayload(), at + ".messagePayload"));
+                    responses, e.security(), e.channel(), e.operation(), e.protocol(), ref(ids, e.messagePayload(), at + ".messagePayload"),
+                    e.application(), e.repository());
             UUID endpointId = prefixed(at, () -> endpoints.create(projectId, request)).id();
             List<RuleData> ruleData = e.rules() == null ? List.of() : e.rules();
             for (int j = 0; j < ruleData.size(); j++) {
@@ -285,7 +356,9 @@ public class ProjectImportExportService {
         Map<String, UUID> endpointIds = new HashMap<>();
         endpoints.list(projectId).forEach(e -> endpointIds.put(e.name(), e.id()));
         importCapabilities(projectId, data.capabilities(), null, "capabilities", endpointIds);
-        return projects.get(projectId);
+        importFlows(projectId, data.flows());
+        database.load(projectId, data.database() == null
+                ? new dev.specbuilder.database.DbModel.Design(null, List.of(), List.of()) : data.database());
     }
 
     private void importCapabilities(UUID projectId, List<CapabilityData> list, UUID parentId, String at, Map<String, UUID> endpointIds) {
@@ -293,7 +366,8 @@ public class ProjectImportExportService {
         for (int i = 0; i < list.size(); i++) {
             CapabilityData c = list.get(i);
             String here = at + "[" + i + "]";
-            UUID id = prefixed(here, () -> capabilities.create(projectId, new CapabilityRequest(c.name(), c.code(), c.description(), parentId, null))).id();
+            UUID id = prefixed(here, () -> capabilities.create(projectId, new CapabilityRequest(c.name(), c.code(), c.description(), parentId, null,
+                    c.channels(), c.segments(), c.entities()))).id();
             List<UUID> apis = new ArrayList<>();
             List<String> names = c.apis() == null ? List.of() : c.apis();
             for (int j = 0; j < names.size(); j++) {
@@ -347,14 +421,14 @@ public class ProjectImportExportService {
 
     /** The name, or the next free numbered one: "Orders" → "Orders 2"; "Orders 2" → "Orders 3". */
     private String freeName(String wanted) {
-        if (!projectRepository.existsByNameIgnoreCase(wanted)) {
+        if (!projectRepository.liveNameTaken(wanted)) {
             return wanted;
         }
         java.util.regex.Matcher numbered = java.util.regex.Pattern.compile("(.*) (\\d+)").matcher(wanted);
         String base = numbered.matches() ? numbered.group(1) : wanted;
         int n = numbered.matches() ? Integer.parseInt(numbered.group(2)) + 1 : 2;
         String name = base + " " + n;
-        while (projectRepository.existsByNameIgnoreCase(name)) {
+        while (projectRepository.liveNameTaken(name)) {
             name = base + " " + (++n);
         }
         return name;

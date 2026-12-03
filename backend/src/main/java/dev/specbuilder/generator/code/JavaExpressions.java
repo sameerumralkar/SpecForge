@@ -54,9 +54,16 @@ final class JavaExpressions {
     }
 
     private final Map<String, PayloadSnapshot> payloads;
+    /** Value classes are records: fields are read with x(), not getX(). */
+    private final boolean records;
 
     JavaExpressions(Map<String, PayloadSnapshot> payloads) {
+        this(payloads, false);
+    }
+
+    JavaExpressions(Map<String, PayloadSnapshot> payloads, boolean records) {
         this.payloads = payloads;
+        this.records = records;
     }
 
     // ------------------------------------------------------------------ public entry points
@@ -249,16 +256,16 @@ final class JavaExpressions {
     }
 
     /** Null-safe getter chain: (root == null ? null : root.getA()) or Optional...map(...).orElse(null). */
-    static String chain(String root, List<Segment> segments) {
+    String chain(String root, List<Segment> segments) {
         if (root == null) {
             return "null";
         }
         if (segments.size() == 1) {
-            return "(" + root + " == null ? null : " + root + "." + Names.getter(segments.getFirst().name()) + "())";
+            return "(" + root + " == null ? null : " + root + "." + Names.accessor(segments.getFirst().name(), records) + "())";
         }
         StringBuilder sb = new StringBuilder("java.util.Optional.ofNullable(" + root + ")");
         for (Segment s : segments) {
-            sb.append(".map($v -> $v.").append(Names.getter(s.name())).append("())");
+            sb.append(".map($v -> $v.").append(Names.accessor(s.name(), records)).append("())");
         }
         return sb.append(".orElse(null)").toString();
     }

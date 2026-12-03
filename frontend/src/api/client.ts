@@ -1,5 +1,8 @@
 import type {
   Endpoint, EndpointRequest, Meta, Payload, PayloadRequest, PayloadUsage, Project, ProjectRequest,
+  ReferenceData, ReferenceKind, ReferenceValue, ReferenceValueRequest, Me, SignInMethod, UserSource, FeatureInfo, Role, RoleRequest,
+  AppUser, AppUserRequest, AuditEvent, Change, ChangeKind, ItemKind, ProjectVersions, VersionHistoryEntry, Flow, FlowRequest,
+  DatabaseDesign, DbDialect, DbTable, DbView, TableDef, ViewDef,
   CodeView, DiagramsView, ErrorCode, Field, FieldDefinition, ErrorCodeRequest, ErrorLink, GenerationDiff, ImportResult, Rule, RuleChain, RuleRequest, Snapshot, SnapshotKind, SpecsView,
   Capability, CapabilityApi, CapabilityRequest, CapabilityImport, CapabilityImportItem, ImportNode, ReportData, ReportId, CapabilityMap, LibraryView, LibrarySelection, CopyResult,
 } from './types'
@@ -24,13 +27,21 @@ export class ApiError extends Error {
   readonly usages: PayloadUsage[]
   /** A save that looks like a copy of something already there (409): resend with allowDuplicate to save anyway. */
   readonly duplicates: Duplicate[]
+  /** Four-eyes approval (409): LIVE_PROJECT, CHANGE_OPEN, NOT_YOURS, SUBMITTED, STALE, NAME_TAKEN, OWN_CHANGE or STATE. */
+  readonly code: string | null
+  readonly changeId: string | null
+  readonly projectId: string | null
 
-  constructor(status: number, message: string, errors: FieldError[] = [], usages: PayloadUsage[] = [], duplicates: Duplicate[] = []) {
+  constructor(status: number, message: string, errors: FieldError[] = [], usages: PayloadUsage[] = [], duplicates: Duplicate[] = [],
+    code: string | null = null, changeId: string | null = null, projectId: string | null = null) {
     super(message)
     this.status = status
     this.errors = errors
     this.usages = usages
     this.duplicates = duplicates
+    this.code = code
+    this.changeId = changeId
+    this.projectId = projectId
   }
 
   /** Messages for one field path, e.g. "fields[2].name" or "config.checks[0].value". */
@@ -45,19 +56,43 @@ export class ApiError extends Error {
   }
 }
 
+/** The XSRF-TOKEN cookie the server hands out; changes send it back in the X-XSRF-TOKEN header. */
+function xsrfToken(): string | null {
+  const match = typeof document === 'undefined' ? null : document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)
+  return match ? decodeURIComponent(match[1]) : null
+}
+
+/** Fired when the server says nobody is signed in (the session ended): the app shows the sign-in page. */
+export const SIGNED_OUT_EVENT = 'specforge:signed-out'
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const token = method === 'GET' ? null : xsrfToken()
+  if (token) headers['X-XSRF-TOKEN'] = token
   const response = await fetch(url, {
     method,
-    headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+    headers,
+    credentials: 'same-origin',
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (response.status === 204) {
     return undefined as T
   }
   const text = await response.text()
-  const json = text ? JSON.parse(text) : undefined
+  let json: Record<string, unknown> | undefined
+  try {
+    json = text ? JSON.parse(text) : undefined
+  } catch {
+    json = undefined
+  }
   if (!response.ok) {
-    throw new ApiError(response.status, json?.detail ?? `Request failed (${response.status})`, json?.errors ?? [], json?.usages ?? [], json?.duplicates ?? [])
+    if (response.status === 401 && !url.startsWith('/api/auth/') && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(SIGNED_OUT_EVENT))
+    }
+    const j = (json ?? {}) as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+    throw new ApiError(response.status, j.detail ?? `Request failed (${response.status})`, j.errors ?? [], j.usages ?? [], j.duplicates ?? [],
+      j.code ?? null, j.changeId ?? null, j.projectId ?? null)
   }
   return json as T
 }
@@ -67,6 +102,77 @@ const p = (projectId: string) => `/api/projects/${projectId}`
 const dup = (allow?: boolean) => (allow ? '?allowDuplicate=true' : '')
 
 export const api = {
+  // ---- sign-in
+  me: () => request<Me>('GET', '/api/auth/me'),
+  signInMethods: () => request<SignInMethod[]>('GET', '/api/auth/methods'),
+  signIn: (username: string, password: string, source: UserSource) => request<Me>('POST', '/api/auth/login', { username, password, source }),
+  signOut: () => request<void>('POST', '/api/auth/logout'),
+  changePassword: (currentPassword: string, newPassword: string) => request<void>('POST', '/api/auth/password', { currentPassword, newPassword }),
+
+  // ---- administration
+  features: () => request<FeatureInfo[]>('GET', '/api/admin/features'),
+  roles: () => request<Role[]>('GET', '/api/admin/roles'),
+  createRole: (body: RoleRequest) => request<Role>('POST', '/api/admin/roles', body),
+  updateRole: (id: string, body: RoleRequest) => request<Role>('PUT', `/api/admin/roles/${id}`, body),
+  deleteRole: (id: string) => request<void>('DELETE', `/api/admin/roles/${id}`),
+  users: () => request<AppUser[]>('GET', '/api/admin/users'),
+  createUser: (body: AppUserRequest) => request<AppUser>('POST', '/api/admin/users', body),
+  updateUser: (id: string, body: AppUserRequest) => request<AppUser>('PUT', `/api/admin/users/${id}`, body),
+  unlockUser: (id: string) => request<AppUser>('POST', `/api/admin/users/${id}/unlock`),
+  deleteUser: (id: string) => request<void>('DELETE', `/api/admin/users/${id}`),
+  audit: (limit = 500) => request<AuditEvent[]>('GET', `/api/admin/audit?limit=${limit}`),
+
+  // ---- reference data: Channel, Segment, Entity
+  referenceData: () => request<ReferenceData>('GET', '/api/reference-data'),
+  createReferenceValue: (kind: ReferenceKind, body: ReferenceValueRequest) =>
+    request<ReferenceValue>('POST', `/api/reference-data/${kind.toLowerCase()}`, body),
+  updateReferenceValue: (kind: ReferenceKind, id: string, body: ReferenceValueRequest) =>
+    request<ReferenceValue>('PUT', `/api/reference-data/${kind.toLowerCase()}/${id}`, body),
+  deleteReferenceValue: (kind: ReferenceKind, id: string) => request<void>('DELETE', `/api/reference-data/${kind.toLowerCase()}/${id}`),
+
+  // ---- flows: journeys across APIs
+  flows: (projectId: string) => request<Flow[]>('GET', `${p(projectId)}/flows`),
+  createFlow: (projectId: string, body: FlowRequest) => request<Flow>('POST', `${p(projectId)}/flows`, body),
+  flowFromCapability: (projectId: string, capabilityId: string) => request<Flow>('POST', `${p(projectId)}/flows/from-capability`, { capabilityId }),
+  updateFlow: (projectId: string, id: string, body: FlowRequest) => request<Flow>('PUT', `${p(projectId)}/flows/${id}`, body),
+  deleteFlow: (projectId: string, id: string) => request<void>('DELETE', `${p(projectId)}/flows/${id}`),
+
+  // ---- database design
+  database: (projectId: string) => request<DatabaseDesign>('GET', `${p(projectId)}/database`),
+  setDbDialect: (projectId: string, dialect: DbDialect) => request<DatabaseDesign>('PUT', `${p(projectId)}/database/dialect`, { dialect }),
+  persistedObjects: (projectId: string) => request<string[]>('GET', `${p(projectId)}/database/persisted-objects`),
+  tablesFromObjects: (projectId: string, objects: string[]) =>
+    request<{ created: string[]; skipped: string[]; database: DatabaseDesign }>('POST', `${p(projectId)}/database/from-objects`, { objects }),
+  createTable: (projectId: string, body: TableDef) => request<DbTable>('POST', `${p(projectId)}/database/tables`, body),
+  updateTable: (projectId: string, id: string, body: TableDef) => request<DbTable>('PUT', `${p(projectId)}/database/tables/${id}`, body),
+  deleteTable: (projectId: string, id: string) => request<void>('DELETE', `${p(projectId)}/database/tables/${id}`),
+  createView: (projectId: string, body: ViewDef) => request<DbView>('POST', `${p(projectId)}/database/views`, body),
+  updateView: (projectId: string, id: string, body: ViewDef) => request<DbView>('PUT', `${p(projectId)}/database/views/${id}`, body),
+  deleteView: (projectId: string, id: string) => request<void>('DELETE', `${p(projectId)}/database/views/${id}`),
+  ddl: async (projectId: string, dialect: DbDialect) => {
+    const response = await fetch(`${p(projectId)}/database/ddl?dialect=${dialect}`, { credentials: 'same-origin' })
+    if (!response.ok) throw new ApiError(response.status, `Request failed (${response.status})`)
+    return response.text()
+  },
+
+  // ---- item versions
+  versions: (projectId: string) => request<ProjectVersions>('GET', `${p(projectId)}/versions`),
+  versionHistory: (projectId: string, kind: ItemKind, key: string) =>
+    request<VersionHistoryEntry[]>('GET', `${p(projectId)}/versions/${kind.toLowerCase().replace('_', '-')}/history?key=${encodeURIComponent(key)}`),
+
+  // ---- four-eyes approval
+  changes: (scope: 'open' | 'all' = 'open') => request<Change[]>('GET', `/api/changes?scope=${scope}`),
+  change: (id: string) => request<Change>('GET', `/api/changes/${id}`),
+  startChange: (projectId: string, kind: ChangeKind, title?: string, description?: string) =>
+    request<Change>('POST', '/api/changes', { projectId, kind, title: title || null, description: description || null }),
+  updateChange: (id: string, title: string, description: string) => request<Change>('PUT', `/api/changes/${id}`, { title, description }),
+  submitChange: (id: string, title?: string, description?: string) =>
+    request<Change>('POST', `/api/changes/${id}/submit`, { title: title ?? null, description: description ?? null }),
+  withdrawChange: (id: string) => request<Change>('POST', `/api/changes/${id}/withdraw`),
+  cancelChange: (id: string) => request<Change>('POST', `/api/changes/${id}/cancel`),
+  approveChange: (id: string, comment?: string) => request<Change>('POST', `/api/changes/${id}/approve`, { comment: comment || null }),
+  rejectChange: (id: string, comment: string) => request<Change>('POST', `/api/changes/${id}/reject`, { comment }),
+
   /** The shared library: its project id, counts and where each item is used. */
   library: () => request<LibraryView>('GET', '/api/library'),
   /** Copies library items into a project (an object brings the objects it holds and its error codes). */
@@ -169,6 +275,8 @@ export const downloads = {
   codeZip: (projectId: string) => `${p(projectId)}/generate/code.zip`,
   diagramsZip: (projectId: string) => `${p(projectId)}/generate/diagrams.zip`,
   exportProject: (projectId: string) => `${p(projectId)}/export`,
+  /** The database design as DDL for one database (.sql). */
+  ddl: (projectId: string, dialect: string) => `${p(projectId)}/database/ddl?dialect=${dialect}&download=true`,
   /** A diagram as a file: .mmd/.puml source, or PlantUML-rendered .svg/.png. */
   diagram: (projectId: string, id: string, format: string, inline = false) =>
     `${p(projectId)}/diagrams/${id}.${format}${inline ? '?download=false' : ''}`,

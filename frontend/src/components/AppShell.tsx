@@ -21,6 +21,9 @@ import { saveBlob } from '../lib/diagrams'
 import { keys, useCode, useLibrary, useProjects } from '../api/hooks'
 import { ProjectDialog } from './ProjectDialog'
 import { ImportDialog } from './ImportDialog'
+import { ChangesButton, UserMenu } from './UserMenu'
+import { useAccess } from '../lib/access'
+import { useQuery } from '@tanstack/react-query'
 
 export function AppShell() {
   const { projectId } = useParams()
@@ -35,6 +38,10 @@ export function AppShell() {
   const code = useCode(projectId ?? '', !!projectId && !!generateMenu)
   const [exporting, setExporting] = useState<string | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
+  const access = useAccess()
+  // A working copy isn't in the project list: show it in the picker while it is open.
+  const current = useQuery({ queryKey: keys.project(projectId ?? ''), queryFn: () => api.project(projectId!), enabled: !!projectId })
+  const workingCopy = current.data?.draft ? current.data : null
 
   const exportDiagrams = async () => {
     setGenerateMenu(null)
@@ -78,7 +85,7 @@ export function AppShell() {
             <TextField
               select
               fullWidth={false}
-              value={projects.data.some((p) => p.id === projectId) ? projectId : ''}
+              value={projects.data.some((p) => p.id === projectId) || workingCopy ? projectId : ''}
               onChange={(e) => navigate(`/projects/${e.target.value}`)}
               aria-label="Project"
               sx={{ minWidth: 240, bgcolor: 'background.paper', borderRadius: 1 }}
@@ -87,6 +94,9 @@ export function AppShell() {
               <MenuItem value="" disabled>
                 Choose a project
               </MenuItem>
+              {workingCopy && (
+                <MenuItem value={workingCopy.id}>{workingCopy.name} (working copy)</MenuItem>
+              )}
               {projects.data.map((p) => (
                 <MenuItem key={p.id} value={p.id}>
                   {p.name}
@@ -137,20 +147,24 @@ export function AppShell() {
               Capability map
             </Button>
           </Tooltip>
-          <Tooltip title="Reports across your projects: projects, endpoints, objects, and fields with their linked objects">
+          {access.can('REPORTS_VIEW') && <Tooltip title="Reports across your projects: projects, endpoints, objects, and fields with their linked objects">
             <Button color="inherit" startIcon={<AssessmentOutlinedIcon />} onClick={() => navigate('/reports')} sx={{ textTransform: 'none' }}>
               Reports
             </Button>
-          </Tooltip>
+          </Tooltip>}
+          <ChangesButton />
           <Tooltip title="The user guide, in a new tab">
             <Button color="inherit" startIcon={<MenuBookOutlinedIcon />} href="/guide" target="_blank" rel="noreferrer" sx={{ textTransform: 'none' }}>
               User guide
             </Button>
           </Tooltip>
           <FieldTipsToggle />
-          <Button color="inherit" startIcon={<AddIcon />} endIcon={<ArrowDropDownIcon />} onClick={(e) => setMenu(e.currentTarget)}>
-            New project
-          </Button>
+          {access.can('PROJECT_CREATE') && <Tooltip title={access.needsApproval ? 'A new project goes live once a checker approves it' : ''}>
+            <Button color="inherit" startIcon={<AddIcon />} endIcon={<ArrowDropDownIcon />} onClick={(e) => setMenu(e.currentTarget)}>
+              New project
+            </Button>
+          </Tooltip>}
+          <UserMenu />
           <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}>
             <MenuItem onClick={() => { setMenu(null); setCreating(true) }}>Empty project…</MenuItem>
             <MenuItem onClick={addSample}>Copy of the Order Service sample</MenuItem>

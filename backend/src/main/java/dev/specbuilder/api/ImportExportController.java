@@ -23,7 +23,12 @@ public class ImportExportController {
     private final ProjectImportExportService service;
     private final SpecService specs;
 
-    public ImportExportController(ProjectImportExportService service, SpecService specs) {
+    private final dev.specbuilder.changes.ChangeService changes;
+    @org.springframework.beans.factory.annotation.Autowired
+    private dev.specbuilder.versions.VersionService versions;
+
+    public ImportExportController(ProjectImportExportService service, SpecService specs, dev.specbuilder.changes.ChangeService changes) {
+        this.changes = changes;
         this.service = service;
         this.specs = specs;
     }
@@ -50,7 +55,9 @@ public class ImportExportController {
         return created(new ImportResult(service.importProject(result.export(), null), result.warnings()));
     }
 
-    private static ResponseEntity<ImportResult> created(ImportResult result) {
+    private ResponseEntity<ImportResult> created(ImportResult imported) {
+        ImportResult result = new ImportResult(changes.adoptIfNeeded(imported.project()), imported.warnings());
+        if (!result.project().draft()) versions.baseline(result.project().id(), null);
         ProjectView p = result.project();
         return ResponseEntity.status(HttpStatus.CREATED).location(URI.create("/api/projects/" + p.id())).body(result);
     }

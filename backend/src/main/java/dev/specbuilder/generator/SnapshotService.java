@@ -22,8 +22,16 @@ public class SnapshotService {
     private final RuleConfigCodec codec;
     private final ErrorCodeRepository errorCodes;
 
+    private final dev.specbuilder.repository.FlowRepository flows;
+    @org.springframework.beans.factory.annotation.Autowired
+    private dev.specbuilder.repository.DbTableRepository dbTables;
+    @org.springframework.beans.factory.annotation.Autowired
+    private dev.specbuilder.repository.DbViewRepository dbViews;
+    private static final tools.jackson.databind.json.JsonMapper DB_JSON = tools.jackson.databind.json.JsonMapper.builder().build();
+
     public SnapshotService(ProjectService projects, PayloadRepository payloads, EndpointRepository endpoints, RuleConfigCodec codec,
-                           ErrorCodeRepository errorCodes) {
+                           ErrorCodeRepository errorCodes, dev.specbuilder.repository.FlowRepository flows) {
+        this.flows = flows;
         this.errorCodes = errorCodes;
         this.projects = projects;
         this.payloads = payloads;
@@ -49,7 +57,27 @@ public class SnapshotService {
                 .map(e -> endpoint(e, codeOf))
                 .toList();
         return new ProjectSnapshot(p.getId(), p.getName(), p.getBasePackage(), p.getVersion(), p.getDescription(),
-                p.getDefaultImplementationStyle(), payloadSnapshots, endpointSnapshots, codes);
+                p.getDefaultImplementationStyle(), payloadSnapshots, endpointSnapshots, codes,
+                new ProjectSnapshot.CodeStyle(p.getDtoSuffix(), p.getDtoPackage(), p.getDtoStyle()), flows(projectId), database(p));
+    }
+
+    private List<ProjectSnapshot.FlowSnapshot> flows(UUID projectId) {
+        Map<UUID, String> names = new HashMap<>();
+        endpoints.findByProjectId(projectId).forEach(e -> names.put(e.getId(), e.getName()));
+        return flows.findByProjectIdOrderByPositionAscNameAsc(projectId).stream()
+                .map(f -> new ProjectSnapshot.FlowSnapshot(f.getName(), f.getDescription(), f.getSteps().stream()
+                        .filter(s -> names.containsKey(s.getEndpointId()))
+                        .map(s -> new ProjectSnapshot.FlowStepSnapshot(names.get(s.getEndpointId()), s.getActor(), s.getNote())).toList(),
+                        f.getDetail() == dev.specbuilder.domain.Flow.Detail.CALLS))
+                .toList();
+    }
+
+    private dev.specbuilder.database.DbModel.Design database(Project p) {
+        return new dev.specbuilder.database.DbModel.Design(p.getDbDialect(),
+                dbTables.findByProjectIdOrderByPositionAscNameAsc(p.getId()).stream()
+                        .map(t -> DB_JSON.readValue(t.getDefinition(), dev.specbuilder.database.DbModel.TableDef.class)).toList(),
+                dbViews.findByProjectIdOrderByPositionAscNameAsc(p.getId()).stream()
+                        .map(v -> DB_JSON.readValue(v.getDefinition(), dev.specbuilder.database.DbModel.ViewDef.class)).toList());
     }
 
     private static List<String> codes(List<UUID> ids, Map<UUID, String> codeOf) {

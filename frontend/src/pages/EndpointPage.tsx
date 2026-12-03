@@ -1,3 +1,4 @@
+import { VersionChip } from '../components/versions/VersionChip'
 import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { Badge, Box, CircularProgress, IconButton, Stack, Tab, Tabs, Tooltip, Typography } from '@mui/material'
@@ -105,7 +106,7 @@ function EndpointEditor({ endpoint, endpoints, payloads, project }: {
       <EditorHeader
         help={`endpoint-${tab}`}
         title={endpoint.name}
-        chips={<MethodChip endpoint={endpoint} />}
+        chips={<><MethodChip endpoint={endpoint} /><VersionChip projectId={project.id} kind="ENDPOINT" itemKey={endpoint.name} /></>}
         subtitle={endpoint.kind === 'REST'
           ? <code>{endpoint.path}</code>
           : <><code>{endpoint.channel}</code> · {endpoint.protocol}</>}

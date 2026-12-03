@@ -40,6 +40,39 @@ class GeneratedProjectCompilesTest extends ApiTestSupport {
 
     @Test
     void everyStyleProtocolAndRuleTypeCompiles() throws Exception {
+        compile(kitchenSink(), "kitchen-sink");
+    }
+
+    /** The same project, with Java records as value classes, a VO suffix and a vo package. */
+    @Test
+    void everyStyleProtocolAndRuleTypeCompilesWithRecords() throws Exception {
+        String p = kitchenSink();
+        useRecords(p);
+        String order = file(p, "/vo/OrderVO.java");
+        assertThat(order).contains("package com.example.orders.vo;", "public record OrderVO(", "public OrderVO withStatus(");
+        assertThat(file(p, "/web/OrdersController.java")).contains("import com.example.orders.vo.*;", "OrderVO");
+        compile(p, "kitchen-sink-records");
+    }
+
+    /** Value classes as records, named OrderVO, in the vo package. */
+    private void useRecords(String p) {
+        JsonNode project = get("/api/projects/" + p).json();
+        Map<String, Object> request = map("name", project.get("name").asString(), "basePackage", project.get("basePackage").asString(),
+                "version", project.get("version").asString(), "defaultImplementationStyle", project.get("defaultImplementationStyle").asString(),
+                "allowCircularReferences", project.get("allowCircularReferences").asBoolean(),
+                "dtoSuffix", "VO", "dtoPackage", "vo", "dtoStyle", "RECORD");
+        put("/api/projects/" + p, request).expect(200);
+    }
+
+    /** The content of the generated file whose path ends with {@code suffix}. */
+    private String file(String p, String suffix) {
+        for (JsonNode f : get("/api/projects/" + p + "/code").json().get("files")) {
+            if (f.get("path").asString().endsWith(suffix)) return f.get("content").asString();
+        }
+        throw new AssertionError("no generated file ending with " + suffix);
+    }
+
+    private String kitchenSink() {
         String p = sample();
         String base = "/api/projects/" + p;
         Map<String, String> payloads = ids(get(base + "/payloads").json());
@@ -98,7 +131,7 @@ class GeneratedProjectCompilesTest extends ApiTestSupport {
             assertThat(chain.get("warnings").size()).as(e.get("name") + " warnings: " + chain.get("warnings")).isZero();
         }
         assertThat(payloads).containsKey("Order");
-        compile(p, "kitchen-sink");
+        return p;
     }
 
     /**
@@ -143,6 +176,35 @@ class GeneratedProjectCompilesTest extends ApiTestSupport {
                 "SGQR_6004(\"SGQR-6004\", 500,");
         assertThat(get("/api/projects/" + p + "/error-codes").json().size()).isEqualTo(35);
         compile(p, "sgqr");
+    }
+
+    /** The SGQR example with record value classes: steps that store into a field make a changed copy. */
+    @Test
+    void theSgqrExampleCompilesWithRecords() throws Exception {
+        String example = Files.readString(Path.of("../examples/sgqr-paynow-payments.specbuilder.json"));
+        String p = post("/api/projects/import", JSON.readTree(example)).expect(201).json().at("/project/id").asString();
+        track(p);
+        useRecords(p);
+        assertThat(file(p, "/vo/PaymentRequestVO.java")).contains("public record PaymentRequestVO(", "MoneyVO amount", "PayerVO payer",
+                "public PaymentRequestVO withAmount(MoneyVO amount)");
+        assertThat(file(p, "/service/PaymentsServiceImpl.java"))
+                .contains("QrCodeVO loaded = qrCodeEntityStore.findById(", "current = current.withQr(loaded);")
+                .contains("availableBalance()).map($v -> $v.value())")
+                .doesNotContain("current.setQr(", "getAvailableBalance()");
+        assertThat(file(p, "/persistence/QrCodeEntityStore.java")).contains("return new QrCodeVO(entity.");
+        compile(p, "sgqr-records");
+    }
+
+    /** The SGQR example with a database design (Oracle): designed tables and columns, Flyway, the Oracle driver. */
+    @Test
+    void theSgqrExampleWithADatabaseDesignCompiles() throws Exception {
+        String example = Files.readString(Path.of("../examples/sgqr-paynow-payments.specbuilder.json"));
+        String p = post("/api/projects/import", JSON.readTree(example)).expect(201).json().at("/project/id").asString();
+        track(p);
+        post("/api/projects/" + p + "/database/from-objects", map()).expect(201);
+        put("/api/projects/" + p + "/database/dialect", map("dialect", "ORACLE")).expect(200);
+        assertThat(file(p, "/persistence/QrCodeEntity.java")).contains("@jakarta.persistence.Table(name = \"qr_code\")");
+        compile(p, "sgqr-oracle");
     }
 
     // ------------------------------------------------------------------ helpers

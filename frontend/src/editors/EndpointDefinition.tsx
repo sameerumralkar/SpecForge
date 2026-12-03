@@ -3,6 +3,8 @@ import type { AsyncOperation, EndpointKind, EndpointRequest, HttpMethod, Messagi
 import { errorText } from '../lib/errors'
 import { syncPathParams } from '../lib/paths'
 import { mono } from '../theme'
+import { useReferenceData } from '../api/hooks'
+import type { ReferenceValue } from '../api/types'
 
 const METHODS: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
 const SECURITY: SecurityScheme[] = ['BEARER_JWT', 'API_KEY', 'BASIC', 'OAUTH2']
@@ -16,6 +18,7 @@ export function EndpointDefinition({ value, onChange, allTags, error }: {
   error: unknown
 }) {
   const err = (f: string) => errorText(error, f)
+  const lists = useReferenceData().data
   const set = <K extends keyof EndpointRequest>(key: K, v: EndpointRequest[K]) => onChange({ ...value, [key]: v })
 
   /** Carries over what fits the other kind (the body becomes the message and back) and fills in defaults. */
@@ -47,6 +50,12 @@ export function EndpointDefinition({ value, onChange, allTags, error }: {
             <Autocomplete multiple freeSolo options={allTags} value={value.tags} onChange={(_, tags) => set('tags', tags as string[])}
               renderValue={(tags, getItemProps) => tags.map((t, index) => <Chip label={t} {...getItemProps({ index })} key={t} />)}
               renderInput={(params) => <TextField {...params} label="Tags" helperText="The first tag groups the endpoint in the sidebar and the spec" />} />
+            <Stack direction="row" spacing={2}>
+              <AssignmentSelect label="Application" values={lists?.applications} value={value.application ?? ''} onChange={(v) => set('application', v)}
+                error={err('application')} hint="The application this endpoint belongs to" />
+              <AssignmentSelect label="Repository" values={lists?.repositories} value={value.repository ?? ''} onChange={(v) => set('repository', v)}
+                error={err('repository')} hint="Where its code lives" />
+            </Stack>
           </Stack>
         </CardContent>
       </Card>
@@ -97,3 +106,31 @@ export function EndpointDefinition({ value, onChange, allTags, error }: {
     </Stack>
   )
 }
+
+/**
+ * One of the admin lists (applications, repositories) as a drop-down. A retired value stays selectable only on the
+ * endpoint that already has it.
+ */
+function AssignmentSelect({ label, values, value, onChange, error, hint }: {
+  label: string
+  values: ReferenceValue[] | undefined
+  value: string
+  onChange: (v: string) => void
+  error?: string
+  hint: string
+}) {
+  const options = (values ?? []).filter((v) => v.active || v.code === value)
+  const unknown = value && !options.some((v) => v.code === value)
+  return (
+    <TextField select fullWidth label={label} value={value} onChange={(e) => onChange(e.target.value)}
+      error={!!error} helperText={error ?? (values && values.length === 0 ? 'None yet: an admin adds them under Administration' : hint)}
+      slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
+      <MenuItem value=""><em>None</em></MenuItem>
+      {unknown && <MenuItem value={value}>{value}</MenuItem>}
+      {options.map((v) => (
+        <MenuItem key={v.id} value={v.code}>{v.label ? `${v.code} – ${v.label}` : v.code}{v.active ? '' : ' (retired)'}</MenuItem>
+      ))}
+    </TextField>
+  )
+}
+

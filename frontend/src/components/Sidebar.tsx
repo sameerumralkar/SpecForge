@@ -1,3 +1,5 @@
+import StorageIcon from '@mui/icons-material/Storage'
+import TimelineIcon from '@mui/icons-material/Timeline'
 import { DuplicateCancelled, saveChecked } from '../lib/duplicates'
 import { useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
@@ -41,6 +43,8 @@ const MENU = [
   { label: 'Overview & settings', path: '', icon: <SettingsIcon fontSize="small" /> },
   { label: 'Capabilities', path: 'capabilities', icon: <HubOutlinedIcon fontSize="small" /> },
   { label: 'Endpoints', path: 'endpoints', icon: <ApiOutlinedIcon fontSize="small" /> },
+  { label: 'Flows', path: 'flows', icon: <TimelineIcon fontSize="small" /> },
+  { label: 'Database', path: 'database', icon: <StorageIcon fontSize="small" /> },
   { label: 'Field inventory', path: 'fields', icon: <ShortTextIcon fontSize="small" /> },
   { label: 'Object inventory', path: 'inventory', icon: <Inventory2OutlinedIcon fontSize="small" /> },
   { label: 'Error codes', path: 'errors', icon: <ReportOutlinedIcon fontSize="small" /> },
@@ -122,7 +126,7 @@ export function Sidebar({ projectId }: { projectId: string }) {
         {(isLibrary ? LIBRARY_MENU : MENU).map((m) => {
           const to = m.path ? `${base}/${m.path}` : base
           return (
-            <ListItemButton key={m.label} selected={pathname === to || (m.path === 'capabilities' && pathname.startsWith(to + '/'))} onClick={() => navigate(to)} sx={{ py: 0.75 }}>
+            <ListItemButton key={m.label} selected={pathname === to || ((m.path === 'capabilities' || m.path === 'flows' || m.path === 'database') && pathname.startsWith(to + '/'))} onClick={() => navigate(to)} sx={{ py: 0.75 }}>
               <ListItemIcon sx={{ minWidth: 34 }}>{m.icon}</ListItemIcon>
               <ListItemText primary={m.label} slotProps={{ primary: { sx: { fontWeight: 500 } } }} />
             </ListItemButton>

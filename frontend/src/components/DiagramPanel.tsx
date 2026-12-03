@@ -16,9 +16,11 @@ const MermaidView = lazy(() => import('./MermaidView'))
 const CodeEditor = lazy(() => import('./CodeEditor'))
 
 /** Class, overview and sequence diagrams, drawn with Mermaid (in the browser) or PlantUML (on the server). */
-export function DiagramPanel({ projectId, focusEndpoint, endpointOnly = false }: {
+export function DiagramPanel({ projectId, focusEndpoint, endpointOnly = false, only }: {
   projectId: string
   focusEndpoint?: string
+  /** Show just this diagram (e.g. a flow's), without the picker. */
+  only?: string
   /** Offer only the focused endpoint's diagrams (on the endpoint's own page). */
   endpointOnly?: boolean
 }) {
@@ -32,8 +34,8 @@ export function DiagramPanel({ projectId, focusEndpoint, endpointOnly = false }:
   const [exportMenu, setExportMenu] = useState<HTMLElement | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
 
-  const list = useMemo(() => (diagrams.data?.diagrams ?? []).filter((d) => !endpointOnly || d.endpointName === focusEndpoint),
-    [diagrams.data, endpointOnly, focusEndpoint])
+  const list = useMemo(() => (diagrams.data?.diagrams ?? []).filter((d) => (only ? d.id === only : !endpointOnly || d.endpointName === focusEndpoint)),
+    [diagrams.data, endpointOnly, focusEndpoint, only])
   const diagram: Diagram | undefined = shownDiagram(list, choice?.id ?? null, choice?.for, focusEndpoint)
   const own = focusEndpoint ? list.filter((d) => d.endpointName === focusEndpoint) : []
   const source = diagram ? (notation === 'mermaid' ? diagram.mermaid : diagram.plantuml) : ''
@@ -70,14 +72,14 @@ export function DiagramPanel({ projectId, focusEndpoint, endpointOnly = false }:
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       <Stack direction="row" spacing={1} sx={{ px: 1.5, py: 1, alignItems: 'center', borderBottom: 1, borderColor: 'divider', flexWrap: 'wrap' }} useFlexGap>
-        {!endpointOnly && <TextField select value={diagram?.id ?? ''} onChange={(e) => setChosen(e.target.value)} sx={{ minWidth: 220, flex: 1 }}
+        {!endpointOnly && !only && <TextField select value={diagram?.id ?? ''} onChange={(e) => setChosen(e.target.value)} sx={{ minWidth: 220, flex: 1 }}
           slotProps={{ htmlInput: { 'aria-label': 'Diagram' } }}>
           {diagramGroups(list, focusEndpoint).flatMap((g) => [
             ...(g.label ? [<ListSubheader key={`h-${g.label}`}>{g.label}</ListSubheader>] : []),
             ...g.items.map((d) => <MenuItem key={d.id} value={d.id}>{d.title}</MenuItem>),
           ])}
         </TextField>}
-        {endpointOnly && <Box sx={{ flex: 1 }} />}
+        {(endpointOnly || only) && <Box sx={{ flex: 1 }} />}
         {own.length > 1 && (
           <ToggleButtonGroup exclusive size="small" aria-label="This endpoint's diagrams"
             value={diagram?.endpointName === focusEndpoint ? diagram?.kind : null}

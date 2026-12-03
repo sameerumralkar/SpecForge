@@ -68,6 +68,22 @@
             <artifactId>h2</artifactId>
             <scope>runtime</scope>
         </dependency>
+<#if model.database??>
+        <!-- The designed database (${model.database.label}): its schema is the Flyway migration in db/migration. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-flyway</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>${model.database.flywayModule}</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>${model.database.driverGroupId}</groupId>
+            <artifactId>${model.database.driverArtifactId}</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+</#if>
 </#if>
 <#if features.springKafka>
         <dependency>

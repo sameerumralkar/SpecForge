@@ -29,6 +29,8 @@ final class CodeModelBuilder {
 
     private final Map<String, MapperMethod> mapperMethods = new TreeMap<>();
     private final Map<String, EntityInfo> entityInfos = new TreeMap<>();
+    /** The value classes are Java records. */
+    private final boolean records;
     private final Map<String, ClientInfo> clientInfos = new TreeMap<>();
     private final Names.Registry mapperNames = new Names.Registry();
     private final Names.Registry clientMethodNames = new Names.Registry();
@@ -45,10 +47,12 @@ final class CodeModelBuilder {
     private boolean camelAmqp;
 
     CodeModelBuilder(ProjectSnapshot project, Set<String> reservedNames) {
-        this.project = project;
-        this.payloads = project.payloadsByName();
+        // The value classes' names, as the generated code calls them (Order, or OrderVO with a suffix).
+        this.project = project.withPayloadNamesForCode();
+        this.records = project.codeStyle().records();
+        this.payloads = this.project.payloadsByName();
         this.reservedNames = reservedNames;
-        this.java = new JavaExpressions(payloads);
+        this.java = new JavaExpressions(payloads, records);
         for (EndpointSnapshot e : project.endpoints()) {
             for (RuleSnapshot r : e.rules()) {
                 if (r.config() instanceof ErrorHandlingConfig h) {
@@ -82,8 +86,11 @@ final class CodeModelBuilder {
 
     CodeModel build() {
         String base = project.basePackage();
+        String dtoPackageName = project.codeStyle().dtoPackage() == null ? "dto" : project.codeStyle().dtoPackage();
+        String dtoPackage = base + "." + dtoPackageName;
         CodeModel.Project info = new CodeModel.Project(project.name(), project.description(), base, Names.kebab(project.name()),
-                project.version(), base, base.replace('.', '/'), Names.pascal(project.name()) + "Application");
+                project.version(), base, base.replace('.', '/'), Names.pascal(project.name()) + "Application",
+                dtoPackage, dtoPackage.replace('.', '/'), dtoPackageName, records);
 
         for (PayloadSnapshot p : project.payloads()) {
             if (reservedNames.contains(p.name())) {
@@ -128,16 +135,47 @@ final class CodeModelBuilder {
                 .map(c -> new ErrorCatalogEntry(constants.claim(Names.constant(c.code())), c.code(), c.status(), Names.literal(c.message()),
                         c.category().name(), c.description()))
                 .toList();
+        // How to make an empty value: new Order() for a class, new Order(null, null) for a record.
+        Map<String, String> newDto = new TreeMap<>();
+        dtos.forEach(d -> newDto.put(d.className(), "new " + d.className() + "("
+                + (d.record() ? String.join(", ", Collections.nCopies(d.fields().size(), "null")) : "") + ")"));
         return new CodeModel(info, features, dtos, groups, routes, entities, clients, List.copyOf(mapperMethods.values()),
-                todos.stream().distinct().toList(), catalog);
+                todos.stream().distinct().toList(), catalog, newDto, database(info));
+    }
+
+    /** The designed database, for the migration and its profile; null without a design. */
+    private CodeModel.Database database(CodeModel.Project info) {
+        dev.specbuilder.database.DbModel.Design d = project.database();
+        if (d == null || d.tables().isEmpty()) return null;
+        String ddl = dev.specbuilder.database.DdlWriter.write(d, d.dialect(), project.name());
+        String db = info.artifactId().replace('-', '_');
+        return switch (d.dialect()) {
+            case POSTGRESQL -> new CodeModel.Database("POSTGRESQL", "PostgreSQL", "postgresql", ddl, "flyway-database-postgresql",
+                    "org.postgresql", "postgresql", "jdbc:postgresql://localhost:5432/" + db);
+            case ORACLE -> new CodeModel.Database("ORACLE", "Oracle", "oracle", ddl, "flyway-database-oracle",
+                    "com.oracle.database.jdbc", "ojdbc11", "jdbc:oracle:thin:@//localhost:1521/FREEPDB1");
+            case MYSQL -> new CodeModel.Database("MYSQL", "MySQL", "mysql", ddl, "flyway-mysql",
+                    "com.mysql", "mysql-connector-j", "jdbc:mysql://localhost:3306/" + db);
+            case MARIADB -> new CodeModel.Database("MARIADB", "MariaDB", "mariadb", ddl, "flyway-mysql",
+                    "org.mariadb.jdbc", "mariadb-java-client", "jdbc:mariadb://localhost:3306/" + db);
+        };
+    }
+
+    /** The designed table that stores an object (by its name in the design, or as the generated code names it). */
+    private dev.specbuilder.database.DbModel.TableDef designedTable(String source) {
+        if (source == null || project.database() == null) return null;
+        String suffix = project.codeStyle().dtoSuffix() == null ? "" : project.codeStyle().dtoSuffix();
+        return project.database().tables().stream()
+                .filter(t -> t.object() != null && (t.object().equals(source) || (t.object() + suffix).equals(source)))
+                .findFirst().orElse(null);
     }
 
     // ================================================================== DTOs
 
     private Dto dto(PayloadSnapshot p) {
-        List<DtoField> fields = p.fields().stream().map(f -> new DtoField(f.name(), javaType(f), plainType(f), Names.getter(f.name()),
-                Names.setter(f.name()), annotations(f), f.description())).toList();
-        return new Dto(p.name(), p.description(), fields);
+        List<DtoField> fields = p.fields().stream().map(f -> new DtoField(f.name(), javaType(f), plainType(f),
+                Names.accessor(f.name(), records), Names.setter(f.name()), annotations(f), f.description(), Names.with(f.name()))).toList();
+        return new Dto(p.name(), p.description(), fields, records);
     }
 
     static String scalarType(FieldType t) {
@@ -298,6 +336,13 @@ final class CodeModelBuilder {
             PayloadSnapshot p = source == null ? null : payloads.get(source);
             FieldSnapshot idField = p == null ? null : p.fields().stream()
                     .filter(f -> f.name().equals("id") && f.type() != FieldType.OBJECT && f.type() != FieldType.ARRAY).findFirst().orElse(null);
+            // With a database design whose primary key stores one of the object's fields, that field is the id.
+            dev.specbuilder.database.DbModel.TableDef table = designedTable(source);
+            if (p != null && table != null && table.primaryKey().size() == 1 && table.primaryKey().get(0).field() != null) {
+                String keyField = table.primaryKey().get(0).field();
+                idField = p.fields().stream().filter(f -> f.name().equals(keyField) && f.type() != FieldType.OBJECT && f.type() != FieldType.ARRAY)
+                        .findFirst().orElse(idField);
+            }
             if (idField != null) {
                 id = column(idField.name(), scalarType(idField.type()));
                 idFromDto = true;
@@ -328,13 +373,39 @@ final class CodeModelBuilder {
         }
 
         CodeModel.Entity toModel() {
-            return new CodeModel.Entity(className, Names.snake(className), className + "Repository", className + "Store",
-                    Names.camel(className + "Store"), source, id, idStrategy, idFromDto, List.copyOf(columns), List.copyOf(skipped));
+            // For a record value class: the constructor arguments that rebuild it from the entity, in field order.
+            List<String> dtoArgs = new ArrayList<>();
+            PayloadSnapshot p = source == null ? null : payloads.get(source);
+            if (p != null) {
+                for (FieldSnapshot f : p.fields()) {
+                    Column c = idFromDto && f.name().equals(id.name()) ? id
+                            : columns.stream().filter(x -> x.name().equals(f.name())).findFirst().orElse(null);
+                    dtoArgs.add(c == null ? "null" : "entity." + c.getter() + "()");
+                }
+            }
+            // With a database design for the object: its table, and each field's designed column.
+            dev.specbuilder.database.DbModel.TableDef table = designedTable(source);
+            Column idColumn = id;
+            List<Column> stored = List.copyOf(columns);
+            if (table != null) {
+                idColumn = designed(table, id, true);
+                stored = columns.stream().map(c -> designed(table, c, false)).toList();
+            }
+            return new CodeModel.Entity(className, table == null ? Names.snake(className) : table.name(), className + "Repository", className + "Store",
+                    Names.camel(className + "Store"), source, idColumn, idStrategy, idFromDto, stored, List.copyOf(skipped),
+                    List.copyOf(dtoArgs));
+        }
+
+        private Column designed(dev.specbuilder.database.DbModel.TableDef table, Column c, boolean isId) {
+            var byField = table.columns().stream().filter(x -> c.name().equals(x.field())).findFirst();
+            if (byField.isPresent()) return c.inColumn(byField.get().name());
+            if (isId && table.primaryKey().size() == 1) return c.inColumn(table.primaryKey().get(0).name());
+            return c;
         }
     }
 
-    private static Column column(String name, String type) {
-        return new Column(name, type, Names.getter(name), Names.setter(name));
+    private Column column(String name, String type) {
+        return new Column(name, type, Names.getter(name), Names.setter(name), Names.accessor(name, records));
     }
 
     // ================================================================== endpoints
@@ -565,7 +636,7 @@ final class CodeModelBuilder {
         String args = Arrays.stream(serviceCallArgs(ctx)).collect(Collectors.joining(", "));
         String call = publicReturn.equals("void") ? "() -> { " + chainMethod + "(" + args + "); return null; }" : "() -> " + chainMethod + "(" + args + ")";
         for (ErrorHandlingConfig h : chainHandlers) {
-            String fallbackValue = publicReturn.equals("void") ? "null" : "new " + returnType + "()";
+            String fallbackValue = publicReturn.equals("void") ? "null" : newInstance(returnType);
             call = "() -> " + handlerModels.get(h).methodName() + "(" + call + ", " + fallback(ctx, h, fallbackValue, ctx.inputVar()) + ")";
         }
         String wrapped = call.substring("() -> ".length());
@@ -593,7 +664,7 @@ final class CodeModelBuilder {
         }
         if (type.equals("Object")) {
             todos.add(ctx.e().name() + ": build the " + target + " to return (no rule produces it).");
-            return "new " + target + "() /* TODO: no rule produces " + SummaryContext.withArticle(target) + " */";
+            return newInstance(target) + " /* TODO: no rule produces " + SummaryContext.withArticle(target) + " */";
         }
         return "dtoMapper." + autoMapper(ctx.e().name() + "To" + target, type, target) + "(" + var + ")";
     }
@@ -854,12 +925,51 @@ final class CodeModelBuilder {
             error(ctx.where(r), targetField + " is a " + fieldType + " but the step gives a " + valueType);
             return "// TODO";
         }
+        if (records) {
+            return recordAssignment(segs, variable, ctx.route());
+        }
         String setter = Names.setter(segs.getLast().name()) + "(" + variable + ")";
         if (segs.size() == 1) {
             return "current." + setter + ";";
         }
-        String parent = JavaExpressions.chain("current", segs.subList(0, segs.size() - 1));
+        String parent = java.chain("current", segs.subList(0, segs.size() - 1));
         return "var $parent = " + parent + ";\nif ($parent != null) {\n    $parent." + setter + ";\n}";
+    }
+
+    /** An empty value of a type: new Order() for a class, new Order(null, null) for a record value class. */
+    private String newInstance(String type) {
+        PayloadSnapshot p = payloads.get(type);
+        if (records && p != null) {
+            return "new " + type + "(" + String.join(", ", Collections.nCopies(p.fields().size(), "null")) + ")";
+        }
+        return "new " + type + "()";
+    }
+
+    /**
+     * Records can't be changed: the step makes a changed copy and keeps it. For a.b.c:
+     *   if (current.a() != null && current.a().b() != null) {
+     *       current = current.withA(current.a().withB(current.a().b().withC(value)));
+     *   }
+     * In a Camel route the copy also becomes the message body.
+     */
+    private String recordAssignment(List<JavaExpressions.Segment> segs, String variable, boolean route) {
+        List<String> reads = new ArrayList<>();
+        String read = "current";
+        for (int i = 0; i < segs.size() - 1; i++) {
+            read = read + "." + segs.get(i).name() + "()";
+            reads.add(read);
+        }
+        String value = variable;
+        for (int i = segs.size() - 1; i >= 0; i--) {
+            String owner = i == 0 ? "current" : reads.get(i - 1);
+            value = owner + "." + Names.with(segs.get(i).name()) + "(" + value + ")";
+        }
+        String assign = "current = " + value + ";" + (route ? "\nexchange.getMessage().setBody(current);" : "");
+        if (reads.isEmpty()) {
+            return assign;
+        }
+        String guard = reads.stream().map(r -> r + " != null").collect(Collectors.joining(" && "));
+        return "if (" + guard + ") {\n    " + assign.replace("\n", "\n    ") + "\n}";
     }
 
     private Step conditional(EndpointContext ctx, RuleSnapshot r, ConditionalRouteConfig c, String method, String signature,
@@ -944,8 +1054,8 @@ final class CodeModelBuilder {
         } else {
             itemType = list.itemType() == FieldType.OBJECT ? list.refPayload() : scalarType(list.itemType());
         }
-        String listExpr = "Expressions.list(" + JavaExpressions.chain("current", JavaExpressions.segments(s.collectionField())) + ")";
-        String sumExpr = s.sumField() == null ? "$it" : JavaExpressions.chain("$it", JavaExpressions.segments(s.sumField()));
+        String listExpr = "Expressions.list(" + java.chain("current", JavaExpressions.segments(s.collectionField())) + ")";
+        String sumExpr = s.sumField() == null ? "$it" : java.chain("$it", JavaExpressions.segments(s.sumField()));
         String itemMethod = ctx.methods().claim(method + "Item");
         todos.add(ctx.e().name() + ": implement the per-item processing of step '" + r.name() + "'.");
         return new Step("SPLIT_AGGREGATE", r.name(), summary, method, signature, args, inType, inType, condition,

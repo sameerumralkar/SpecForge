@@ -1,4 +1,9 @@
+import { VersionChip } from '../components/versions/VersionChip'
 import { useMemo, useState } from 'react'
+import {
+  ClassificationChips, ClassificationFilter, ClassificationPicker, isFiltering, matchesClassification, NO_CLASSIFICATION,
+  type Classification,
+} from '../components/capabilities/Classification'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   Box, Breadcrumbs, Button, Card, CardContent, CardHeader, Checkbox, Chip, CircularProgress, Dialog, DialogActions, DialogContent,
@@ -51,6 +56,7 @@ export function CapabilitiesPage() {
   const [params, setParams] = useSearchParams()
   const selectedId = params.get('c')
   const [query, setQuery] = useState('')
+  const [classFilter, setClassFilter] = useState<Classification>(NO_CLASSIFICATION)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [editing, setEditing] = useState<{ capability: Capability | null; parentId: string | null } | null>(null)
   const [deleting, setDeleting] = useState<Capability | null>(null)
@@ -80,10 +86,11 @@ export function CapabilitiesPage() {
 
   // Hidden: below a collapsed capability, or (when searching) not matching and with nothing matching below.
   const q = query.trim().toLowerCase()
-  const matches = (c: Capability) => !q || c.name.toLowerCase().includes(q) || (c.code ?? '').toLowerCase().includes(q)
-    || (c.description ?? '').toLowerCase().includes(q)
+  const filtering = !!q || isFiltering(classFilter)
+  const matches = (c: Capability) => (!q || c.name.toLowerCase().includes(q) || (c.code ?? '').toLowerCase().includes(q)
+    || (c.description ?? '').toLowerCase().includes(q)) && matchesClassification(c, classFilter)
   const keep = new Set<string>()
-  if (q) {
+  if (filtering) {
     all.filter(matches).forEach((c) => {
       for (let p: Capability | undefined = c; p; p = p.parentId ? byId.get(p.parentId) : undefined) keep.add(p.id)
     })
@@ -94,7 +101,7 @@ export function CapabilitiesPage() {
     }
     return false
   }
-  const visible = all.filter((c) => (q ? keep.has(c.id) : !hiddenByCollapse(c)))
+  const visible = all.filter((c) => (filtering ? keep.has(c.id) : !hiddenByCollapse(c)))
   const linked = new Set(all.flatMap((c) => c.endpointIds))
   const unmapped = (endpoints.data ?? []).filter((e) => !linked.has(e.id))
   const siblings = (c: Capability) => all.filter((s) => s.parentId === c.parentId)
@@ -128,6 +135,11 @@ export function CapabilitiesPage() {
           New L1 capability
         </Button>
       </Stack>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
+        <Typography variant="body2" color="text.secondary">Show capabilities for</Typography>
+        <ClassificationFilter value={classFilter} onChange={setClassFilter} />
+        {isFiltering(classFilter) && <Button size="small" onClick={() => setClassFilter(NO_CLASSIFICATION)}>Clear</Button>}
+      </Stack>
       <ErrorSummary error={error} />
 
       <Box sx={{ display: 'grid', gridTemplateColumns: '400px minmax(0, 1fr)', gap: 3, alignItems: 'start' }}>
@@ -153,13 +165,13 @@ export function CapabilitiesPage() {
                           e.stopPropagation()
                           setCollapsed((s) => { const n = new Set(s); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); return n })
                         }}>
-                        {collapsed.has(c.id) && !q ? <ChevronRightIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
+                        {collapsed.has(c.id) && !filtering ? <ChevronRightIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
                       </IconButton>
                     : null}
                 </ListItemIcon>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flex: 1, minWidth: 0 }}>
                   <LevelChip level={c.level} name={c.levelName} />
-                  <Typography variant="body2" noWrap sx={{ flex: 1, fontWeight: matches(c) && q ? 700 : 400 }}>{c.name}</Typography>
+                  <Typography variant="body2" noWrap sx={{ flex: 1, fontWeight: matches(c) && filtering ? 700 : 400 }}>{c.name}</Typography>
                   <Tooltip title={`${c.apiCount} API${c.apiCount === 1 ? '' : 's'} here and below`}>
                     <Chip size="small" variant="outlined" label={c.apiCount} sx={{ height: 20, fontSize: 11 }} />
                   </Tooltip>
@@ -280,6 +292,7 @@ function CapabilityDetail({ projectId, capability: c, all, endpoints, canMoveUp,
       <Card variant="outlined" aria-label="Capability">
         <CardHeader
           title={<Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><LevelChip level={c.level} name={c.levelName} /><span>{c.name}</span>
+            <VersionChip projectId={projectId} kind="CAPABILITY" itemKey={c.path.join(' › ')} />
             {c.code && <Typography component="span" variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace' }}>{c.code}</Typography>}</Stack>}
           subheader={
             <Breadcrumbs sx={{ fontSize: 13 }} aria-label="Path">
@@ -296,6 +309,7 @@ function CapabilityDetail({ projectId, capability: c, all, endpoints, canMoveUp,
           <Typography variant="body2" color={c.description ? 'text.primary' : 'text.secondary'} sx={{ whiteSpace: 'pre-wrap' }}>
             {c.description || 'No description.'}
           </Typography>
+          <ClassificationChips capability={c} />
         </CardContent>
       </Card>
 
@@ -405,6 +419,7 @@ function CapabilityForm({ projectId, editing, parentId, all, onClose, onSaved }:
 }) {
   const [draft, setDraft] = useState<CapabilityRequest>(() => ({
     name: editing?.name ?? '', code: editing?.code ?? '', description: editing?.description ?? '', parentId: editing ? editing.parentId : parentId,
+    channels: editing?.channels ?? [], segments: editing?.segments ?? [], entities: editing?.entities ?? [],
   }))
   const [error, setError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
@@ -452,6 +467,9 @@ function CapabilityForm({ projectId, editing, parentId, all, onClose, onSaved }:
             slotProps={{ htmlInput: { style: { fontFamily: 'monospace' } } }} />
           <TextField label="Description (optional)" multiline minRows={3} value={draft.description ?? ''}
             onChange={(e) => setDraft({ ...draft, description: e.target.value })} error={!!err('description')} helperText={err('description')} />
+          <ClassificationPicker errors={err}
+            value={{ channels: draft.channels ?? [], segments: draft.segments ?? [], entities: draft.entities ?? [] }}
+            onChange={(v) => setDraft({ ...draft, ...v })} />
         </Stack>
       </DialogContent>
       <DialogActions>

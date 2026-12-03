@@ -87,6 +87,7 @@ public final class PlantUmlWriter {
                         case OPT -> "opt";
                         case LOOP -> "loop";
                         case BREAK -> "break";
+                        case STEP -> "group";
                     };
                     for (int i = 0; i < b.sections().size(); i++) {
                         Section section = b.sections().get(i);

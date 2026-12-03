@@ -43,7 +43,7 @@ public class LibraryInitializer implements ApplicationRunner {
         List<String> lines = new ArrayList<>();
         int created = 0;
         int merged = 0;
-        for (Project p : projects.findByLibraryFalseOrderByNameAsc()) {
+        for (Project p : projects.findByLibraryFalseAndDraftFalseOrderByNameAsc()) {
             try {
                 CopyResult r = library.publish(p.getId(), library.everything(p.getId()));
                 created += r.created().size() + r.renamed().size();

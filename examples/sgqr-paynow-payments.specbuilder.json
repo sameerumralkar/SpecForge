@@ -2778,5 +2778,88 @@
       "category": "MESSAGING",
       "description": null
     }
+  ],
+  "flows": [
+    {
+      "name": "QR payment journey",
+      "description": "From the merchant issuing an SGQR code to the customer paying it with PayNow, FAST settling it, and both sides seeing the result.",
+      "steps": [
+        {
+          "endpoint": "createQrCode",
+          "actor": "Merchant",
+          "note": "The merchant shows the SGQR code at the till or prints it"
+        },
+        {
+          "endpoint": "getQrCode",
+          "actor": "Customer app",
+          "note": "The customer scans the code; the app loads its details"
+        },
+        {
+          "endpoint": "initiatePayment",
+          "actor": "Customer app"
+        },
+        {
+          "endpoint": "paymentInitiated",
+          "actor": "Merchant",
+          "note": "The merchant sees the payment as pending"
+        },
+        {
+          "endpoint": "handleSettlement",
+          "actor": "FAST",
+          "note": "FAST settles (or rejects) the credit transfer"
+        },
+        {
+          "endpoint": "paymentCompleted",
+          "actor": "Merchant",
+          "note": "The merchant is told the payment is complete"
+        },
+        {
+          "endpoint": "getPayment",
+          "actor": "Customer app",
+          "note": "The app shows the receipt"
+        }
+      ]
+    },
+    {
+      "name": "QR payment journey (overview)",
+      "description": "The same journey, showing only what passes between the merchant, the customer app, the service, FAST and the other systems.",
+      "steps": [
+        {
+          "endpoint": "createQrCode",
+          "actor": "Merchant",
+          "note": "The merchant shows the SGQR code at the till or prints it"
+        },
+        {
+          "endpoint": "getQrCode",
+          "actor": "Customer app",
+          "note": "The customer scans the code; the app loads its details"
+        },
+        {
+          "endpoint": "initiatePayment",
+          "actor": "Customer app"
+        },
+        {
+          "endpoint": "paymentInitiated",
+          "actor": "Merchant",
+          "note": "The merchant sees the payment as pending"
+        },
+        {
+          "endpoint": "handleSettlement",
+          "actor": "FAST",
+          "note": "FAST settles (or rejects) the credit transfer"
+        },
+        {
+          "endpoint": "paymentCompleted",
+          "actor": "Merchant",
+          "note": "The merchant is told the payment is complete"
+        },
+        {
+          "endpoint": "getPayment",
+          "actor": "Customer app",
+          "note": "The app shows the receipt"
+        }
+      ],
+      "detail": "CALLS"
+    }
   ]
 }

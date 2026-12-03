@@ -42,8 +42,8 @@ cd frontend && npm install && npm run dev  # UI on http://localhost:5173 (calls 
 Tests:
 
 ```bash
-cd backend && mvn test        # 169 tests; see the notes below
-cd frontend && npm test       # 107 component and unit tests (Vitest + Testing Library)
+cd backend && mvn test        # 216 tests; see the notes below
+cd frontend && npm test       # 134 component and unit tests (Vitest + Testing Library)
 ```
 
 - The PostgreSQL test needs Docker, and is skipped without it.
@@ -52,6 +52,13 @@ cd frontend && npm test       # 107 component and unit tests (Vitest + Testing L
 
 ```
 ```
+
+**Sign-in.** On first start SpecForge makes an **admin** account and prints its password in the log (also in
+`backend/data/initial-admin-password.txt`); you choose your own at first sign-in. People can also sign in with
+LDAP or Bitbucket, and live projects change only through changes a checker approves (four-eyes). All of this is
+set under `specforge.auth` in `application.yml`; `specforge.auth.enabled=false` turns sign-in and approval off
+for one person on their own computer. See the user guide, section 20. The H2 console needs a signed-in user who
+can manage users.
 
 On first start the app adds the **Order Service** sample project. Data is kept in `backend/data/` (H2 file
 database); delete that folder to start fresh. The H2 console is at http://localhost:8080/h2-console
@@ -222,7 +229,13 @@ The generated project targets Spring Boot 4.1 and Apache Camel 4.23 (the Boot ve
 with Java 21, MapStruct and Resilience4j. It compiles with `mvn compile` with no edits, and a test
 checks this on every build. It contains:
 
-- `dto`: one class per payload, with Bean Validation from the field constraints.
+- `dto`: one class per payload, with Bean Validation from the field constraints. The project's **generated
+  value classes** settings choose a class-name suffix (`dtoSuffix`: `VO` gives `OrderVO`), the package
+  (`dtoPackage`, default `dto`) and the style (`dtoStyle`: `CLASS` with getters and setters, or `RECORD`: Java
+  records with a `withX(...)` copy method per field). With records, generated reads use `x()`, steps that store
+  into a field keep a changed copy (`current = current.withX(...)`, and the message body in Camel routes), and
+  stores build records through their constructor. Only the code changes; the specs keep the payload names. Both
+  styles are compiled by `GeneratedProjectCompilesTest`.
 - `web`: a controller per tag. Endpoints in processing-route style call their Camel route through
   `ProducerTemplate`.
 - `service`: an interface and implementation per tag. Each endpoint is a method, and each rule is an
@@ -497,6 +510,27 @@ All under `/api`. Errors are RFC 9457 problem documents. A `400` lists every pro
 | `PUT …/error-codes/{id}/links` with `{links: [{kind: "FIELD", payloadId, field} \| {kind: "RULE", ruleId}]}` | link the code to exactly these fields and rules |
 | payload fields' and rules' `errorCodeIds` | the codes they fail with, in order; left out on an update, they stay as they are |
 | `GET /meta` | every enum's values, for building the editor's drop-downs |
+| `GET /auth/methods` · `GET /auth/me` · `POST /auth/login {username, password, source}` · `POST /auth/logout` · `POST /auth/password` | sign-in (`source`: BUILTIN, LDAP or BITBUCKET); the session is a cookie, and every change must echo the `XSRF-TOKEN` cookie in an `X-XSRF-TOKEN` header |
+| `GET /admin/features` · `GET/POST /admin/roles`, `PUT/DELETE /admin/roles/{id}` | features and roles: `{name, description, features}` (the role matrix) |
+| `GET/POST /admin/users`, `PUT/DELETE /admin/users/{id}`, `POST …/{id}/unlock` | users and their `roleIds`; `password` sets a built-in account's password (to be changed at next sign-in) |
+| `GET /admin/audit?limit=` | the audit log, newest first |
+| `GET /reference-data` · `POST /reference-data/{channel\|segment\|entity}` · `PUT/DELETE …/{id}` | the values capabilities are classified by: `{code, label, active, position}`; renaming a code renames it on every capability; a value in use can't be deleted (retire it: `active: false`) |
+| capability `channels`, `segments`, `entities` | several codes each, from the lists above; left out on an update, they stay as they are |
+| `POST /reference-data/{application\|repository}` · `PUT/DELETE …/{id}` | the lists endpoints are assigned from (permission `APPLICATION_ADMIN`); `GET /reference-data` returns them as `applications` and `repositories` |
+| endpoint `application`, `repository` | one code each, from those lists; left out (null) on an update, kept; `""` clears it. Also in the export and the endpoints report |
+| `GET /changes?scope=open\|all` · `GET /changes/{id}` · `POST /changes {projectId, kind: UPDATE\|DELETE, title, description}` | four-eyes approval: a change and its working copy (`draftId`); the detail has the diff, item by item |
+| `GET/POST …/{projectId}/flows`, `GET/PUT/DELETE …/flows/{id}`, `POST …/flows/from-capability {capabilityId}` | flows: `{name, description, detail: FULL\|CALLS, steps: [{endpointId, actor, note}]}`, each drawn as one sequence diagram across the APIs (diagram id `flow-<name>`, kind `FLOW`); in the export as `flows` with steps by endpoint name |
+| `GET …/{projectId}/database` · `PUT …/database/dialect {dialect}` | the database design: `{dialect, tables, views, problems}`; dialect POSTGRESQL, ORACLE, MYSQL or MARIADB |
+| `POST …/database/tables`, `PUT/DELETE …/database/tables/{id}` | a table: `{name, description, object, columns: [{name, type, length, scale, nullable, primaryKey, unique, defaultValue, description, field, references, referencesColumn, onDelete}], indexes: [{name, columns, unique}]}` |
+| `POST …/database/views`, `PUT/DELETE …/database/views/{id}` | a view: `{name, description, from, joins: [{type, table, leftColumn, rightColumn}], columns: [{expression, alias}], where}`, or `{name, sql}` |
+| `GET …/database/persisted-objects` · `POST …/database/from-objects {objects}` | the objects Persist rules save; tables made from objects (keys, links, indexes) |
+| `GET …/database/ddl?dialect=&download=` | the DDL for a database, as text (or a .sql file). The ER diagram is the diagram `database` (kind `ER`); in the export the design is `database` |
+| `GET …/{projectId}/versions` · `GET …/versions/{capability\|endpoint\|object\|field\|error-code}/history?key=` | item versions: the current version of every item (a working copy shows its live project's), and one item's versions, newest first, with content, who, when and the change. A capability's key is its path (`A › B`) |
+| `POST /changes/{id}/submit`, `…/withdraw`, `…/cancel`, `…/approve {comment}`, `…/reject {comment}` | the maker submits, withdraws or cancels; a checker (not the maker) approves (the working copy replaces the live content) or rejects. A direct edit of a live project answers `409` with `code: LIVE_PROJECT` |
+
+Every call is checked against the features of the signed-in user's roles (`401` when nobody is signed in,
+`403` naming the missing permission). With `specforge.auth.enabled=false` there is no sign-in and everything is
+allowed.
 
 ### What is validated
 

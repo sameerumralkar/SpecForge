@@ -1,3 +1,4 @@
+import { useVersions } from '../api/hooks'
 import { useState } from 'react'
 import { Link as RouterLink, useNavigate, useParams } from 'react-router'
 import { Box, Button, CircularProgress, Link, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
@@ -28,7 +29,8 @@ export function EndpointsPage() {
   const report = useReport('endpoints', projectId)
   const [kind, setKind] = useState<'ALL' | 'REST' | 'ASYNC'>('ALL')
   const [creating, setCreating] = useState(false)
-
+  const versions = useVersions(projectId)
+  const versionOf = (name: string) => versions.data?.items.find((v) => v.kind === 'ENDPOINT' && v.key === name && !v.removed)?.version
   const columns: Column<EndpointReportRow>[] = [
     { id: 'name', label: 'Endpoint', value: (r) => r.name, render: (r) => (
       <>
@@ -43,6 +45,9 @@ export function EndpointsPage() {
           <Box component="span" sx={{ fontFamily: mono.fontFamily, fontSize: 13 }}>{r.kind === 'REST' ? r.path : `${r.channel} (${r.protocol})`}</Box>
         </Stack>
       ) },
+    { id: 'version', label: 'Version', numeric: true, value: (r) => versionOf(r.name) ?? 0, render: (r) => (versionOf(r.name) ? `v${versionOf(r.name)}` : '—') },
+    { id: 'application', label: 'Application', value: (r) => r.application ?? '' },
+    { id: 'repository', label: 'Repository', value: (r) => r.repository ?? '' },
     { id: 'tags', label: 'Tags', value: (r) => r.tags, render: (r) => few(r.tags, '—') },
     { id: 'request', label: 'Request / message', value: (r) => (r.kind === 'REST' ? r.requestPayload : r.messagePayload) },
     { id: 'responses', label: 'Responses', value: (r) => r.responses, render: (r) => few(r.responses, '—') },

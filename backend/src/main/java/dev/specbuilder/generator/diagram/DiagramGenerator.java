@@ -19,7 +19,7 @@ public class DiagramGenerator implements Generator {
 
     public static final String ID = "diagrams";
 
-    public enum Kind { CLASS, OVERVIEW, SEQUENCE }
+    public enum Kind { CLASS, OVERVIEW, SEQUENCE, FLOW, ER }
 
     public record Diagram(String id, Kind kind, String title, String endpointName, String mermaid, String plantuml) {
     }
@@ -50,6 +50,17 @@ public class DiagramGenerator implements Generator {
                 addClasses(diagrams, project, "classes-" + group.toLowerCase(java.util.Locale.ROOT), "Class diagram: " + group,
                         builder.classDiagram(builder.groupClasses(group)));
             }
+        }
+        if (!project.database().tables().isEmpty()) {
+            String title = "Database design (" + project.database().dialect().label() + ")";
+            diagrams.add(new Diagram("database", Kind.ER, title, null, ErDiagramWriter.mermaid(project.database()),
+                    ErDiagramWriter.plantuml(project.database(), project.name() + ": " + title)));
+        }
+        for (ProjectSnapshot.FlowSnapshot f : project.flows()) {
+            DiagramModel.Sequence sequence = builder.flow(f);
+            String title = "Flow: " + f.name();
+            diagrams.add(new Diagram(dev.specbuilder.flows.FlowService.diagramId(f.name()), Kind.FLOW, title, null,
+                    MermaidWriter.sequence(sequence), PlantUmlWriter.sequence(sequence, project.name() + ": " + title)));
         }
         for (EndpointSnapshot e : project.endpoints()) {
             String title = e.name() + (e.isRest() ? " (" + e.httpMethod() + " " + e.path() + ")" : " (" + e.operation() + " " + e.channel() + ")");

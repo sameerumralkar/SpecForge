@@ -27,11 +27,14 @@ export function shownDiagram(diagrams: Diagram[], chosenId: string | null, chose
 /** Diagram choices in groups: the open endpoint's, the project's, then each endpoint's. */
 export function diagramGroups(diagrams: Diagram[], endpointName?: string): { label: string | null; items: Diagram[] }[] {
   const own = endpointName ? diagrams.filter((d) => d.endpointName === endpointName) : []
-  const project = diagrams.filter((d) => !d.endpointName)
+  const project = diagrams.filter((d) => !d.endpointName && d.kind !== 'FLOW')
+  // (the ER diagram of the database design is among the project's own diagrams)
+  const flows = diagrams.filter((d) => d.kind === 'FLOW')
   const others = diagrams.filter((d) => d.endpointName && d.endpointName !== endpointName)
   return [
     { label: own.length ? `This endpoint: ${endpointName}` : null, items: own },
-    { label: own.length ? 'Project' : null, items: project },
+    { label: own.length || flows.length ? 'Project' : null, items: project },
+    { label: 'Flows across APIs', items: flows },
     { label: 'Sequence diagrams', items: others.filter((d) => d.kind === 'SEQUENCE') },
     { label: 'Endpoint class diagrams', items: others.filter((d) => d.kind === 'CLASS') },
   ].filter((g) => g.items.length > 0)

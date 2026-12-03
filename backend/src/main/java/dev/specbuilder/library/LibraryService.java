@@ -115,7 +115,7 @@ public class LibraryService {
                 fieldDefinitions.findByLibraryIdIn(ids).stream().map(d -> Map.entry(d.getLibraryId(), d.getProject())),
                 errorCodes.findByLibraryIdIn(ids).stream().map(c -> Map.entry(c.getLibraryId(), c.getProject())))
                 .flatMap(Function.identity())
-                .filter(e -> !e.getValue().isLibrary())
+                .filter(e -> !e.getValue().isLibrary() && !e.getValue().isDraft())
                 .forEach(e -> usage.computeIfAbsent(e.getKey(), k -> new LinkedHashMap<>())
                         .putIfAbsent(e.getValue().getId(), new ProjectRef(e.getValue().getId(), e.getValue().getName())));
         List<Usage> uses = usage.entrySet().stream()
@@ -142,6 +142,19 @@ public class LibraryService {
             throw ValidationErrors.single("projectId", "these items are already in the library");
         }
         return copy(project, library(), selection, false);
+    }
+
+    /** Adds a project's items to {@code targetId}: the library, or (with four-eyes approval) a working copy of it. */
+    public CopyResult publish(UUID projectId, Selection selection, UUID targetId) {
+        Project project = projectService.require(projectId);
+        Project target = projectService.require(targetId);
+        if (project.isLibrary() || project.getId().equals(targetId)) {
+            throw ValidationErrors.single("projectId", "these items are already in the library");
+        }
+        if (!target.isLibrary() && !projectService.isLibraryDraft(target)) {
+            throw ValidationErrors.single("projectId", "items can only be added to the shared library");
+        }
+        return copy(project, target, selection, false);
     }
 
     /** Everything a project has in its inventories: its objects, its field inventory and its error codes. */

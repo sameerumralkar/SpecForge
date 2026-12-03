@@ -41,7 +41,7 @@ public final class Reports {
                               String path, String operation, String channel, String protocol, String summary,
                               List<String> tags, String implementationStyle, String requestPayload,
                               List<String> responses, String messagePayload, int parameters, int rules,
-                              List<String> security, List<String> capabilities) {
+                              List<String> security, List<String> capabilities, String application, String repository) {
     }
 
     // ---- 3. Objects ----

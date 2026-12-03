@@ -21,11 +21,84 @@ public record ProjectSnapshot(
         ImplementationStyle defaultImplementationStyle,
         List<PayloadSnapshot> payloads,
         List<EndpointSnapshot> endpoints,
-        List<ErrorCodeSnapshot> errorCodes) {
+        List<ErrorCodeSnapshot> errorCodes,
+        CodeStyle codeStyle,
+        List<FlowSnapshot> flows,
+        dev.specbuilder.database.DbModel.Design database) {
+
+    /** Before the database design. */
+    public ProjectSnapshot(UUID id, String name, String basePackage, String version, String description,
+                           ImplementationStyle defaultImplementationStyle, List<PayloadSnapshot> payloads, List<EndpointSnapshot> endpoints,
+                           List<ErrorCodeSnapshot> errorCodes, CodeStyle codeStyle, List<FlowSnapshot> flows) {
+        this(id, name, basePackage, version, description, defaultImplementationStyle, payloads, endpoints, errorCodes, codeStyle, flows,
+                new dev.specbuilder.database.DbModel.Design(null, List.of(), List.of()));
+    }
+
+    /** Before flows. */
+    public ProjectSnapshot(UUID id, String name, String basePackage, String version, String description,
+                           ImplementationStyle defaultImplementationStyle, List<PayloadSnapshot> payloads, List<EndpointSnapshot> endpoints,
+                           List<ErrorCodeSnapshot> errorCodes, CodeStyle codeStyle) {
+        this(id, name, basePackage, version, description, defaultImplementationStyle, payloads, endpoints, errorCodes, codeStyle, List.of());
+    }
+
+    /** A journey across the APIs: its steps in order, by endpoint name. */
+    public record FlowSnapshot(String name, String description, List<FlowStepSnapshot> steps, boolean callsOnly) {
+        public FlowSnapshot(String name, String description, List<FlowStepSnapshot> steps) {
+            this(name, description, steps, false);
+        }
+    }
+
+    /** {@code actor}: who calls the API (or receives the message it sends); null for the default. */
+    public record FlowStepSnapshot(String endpoint, String actor, String note) {
+    }
 
     public ProjectSnapshot(UUID id, String name, String basePackage, String version, String description,
                            ImplementationStyle defaultImplementationStyle, List<PayloadSnapshot> payloads, List<EndpointSnapshot> endpoints) {
-        this(id, name, basePackage, version, description, defaultImplementationStyle, payloads, endpoints, List.of());
+        this(id, name, basePackage, version, description, defaultImplementationStyle, payloads, endpoints, List.of(), CodeStyle.DEFAULT);
+    }
+
+    public ProjectSnapshot(UUID id, String name, String basePackage, String version, String description,
+                           ImplementationStyle defaultImplementationStyle, List<PayloadSnapshot> payloads, List<EndpointSnapshot> endpoints,
+                           List<ErrorCodeSnapshot> errorCodes) {
+        this(id, name, basePackage, version, description, defaultImplementationStyle, payloads, endpoints, errorCodes, CodeStyle.DEFAULT);
+    }
+
+    /**
+     * How the generated value classes look: {@code dtoSuffix} is added to every payload's class name (null for none),
+     * {@code dtoPackage} is their package under the base package, {@code dtoStyle} classes or records.
+     */
+    public record CodeStyle(String dtoSuffix, String dtoPackage, DtoStyle dtoStyle) {
+        public static final CodeStyle DEFAULT = new CodeStyle(null, "dto", DtoStyle.CLASS);
+
+        public boolean records() {
+            return dtoStyle == DtoStyle.RECORD;
+        }
+    }
+
+    public ProjectSnapshot withCodeStyle(CodeStyle style) {
+        return new ProjectSnapshot(id, name, basePackage, version, description, defaultImplementationStyle, payloads, endpoints, errorCodes, style, flows, database);
+    }
+
+    /**
+     * The same project with every payload renamed for the generated code (Order → OrderVO), and every reference
+     * to it: fields, request and message bodies, responses. Rules refer to payloads by id, so they follow.
+     */
+    public ProjectSnapshot withPayloadNamesForCode() {
+        String suffix = codeStyle.dtoSuffix();
+        if (suffix == null || suffix.isEmpty()) {
+            return this;
+        }
+        Function<String, String> rename = n -> n == null ? null : n + suffix;
+        List<PayloadSnapshot> renamedPayloads = payloads.stream().map(p -> new PayloadSnapshot(p.id(), rename.apply(p.name()), p.description(),
+                p.example(), p.fields().stream().map(f -> new FieldSnapshot(f.name(), f.type(), f.itemType(), rename.apply(f.refPayload()),
+                        f.required(), f.format(), f.description(), f.example(), f.minLength(), f.maxLength(), f.minimum(), f.maximum(),
+                        f.pattern(), f.enumValues(), f.errorCodes())).toList())).toList();
+        List<EndpointSnapshot> renamedEndpoints = endpoints.stream().map(e -> new EndpointSnapshot(e.id(), e.kind(), e.name(), e.summary(),
+                e.description(), e.tags(), e.implementationStyle(), e.parameters(), e.httpMethod(), e.path(), rename.apply(e.requestPayload()),
+                e.responses().stream().map(r -> new ResponseSnapshot(r.statusCode(), r.description(), rename.apply(r.payload()))).toList(),
+                e.security(), e.channel(), e.operation(), e.protocol(), rename.apply(e.messagePayload()), e.rules())).toList();
+        return new ProjectSnapshot(id, name, basePackage, version, description, defaultImplementationStyle, renamedPayloads,
+                renamedEndpoints, errorCodes, codeStyle, flows, database);
     }
 
     /** An entry of the error-code inventory; {@code status} is the effective HTTP status. Sorted by code. */

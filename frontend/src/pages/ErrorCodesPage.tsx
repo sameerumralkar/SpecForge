@@ -1,3 +1,4 @@
+import { VersionChip } from '../components/versions/VersionChip'
 import { LibraryControls, LibraryMark, LibraryNotice } from '../components/library/LibraryControls'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
@@ -113,7 +114,10 @@ export function ErrorCodesPage() {
             )}
             {shown.map((c) => (
               <TableRow key={c.id} hover sx={{ '& td': { verticalAlign: 'top' } }}>
-                <TableCell sx={{ fontFamily: mono.fontFamily, fontWeight: 600, whiteSpace: 'nowrap' }}>{c.code}</TableCell>
+                <TableCell sx={{ fontFamily: mono.fontFamily, fontWeight: 600, whiteSpace: 'nowrap' }}>
+                  {c.code}
+                  <Box><VersionChip projectId={projectId!} kind="ERROR_CODE" itemKey={c.code} /></Box>
+                </TableCell>
                 <TableCell>
                   {c.message}
                   {c.description && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{c.description}</Typography>}

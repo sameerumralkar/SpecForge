@@ -170,7 +170,7 @@ final class DiagramBuilder {
         List<DiagramModel.Package> packages = new ArrayList<>();
         List<Relation> relations = new ArrayList<>();
 
-        packages.add(new DiagramModel.Package("dto", code.dtos().stream().map(d -> new ClassBox(d.className(), null, false,
+        packages.add(new DiagramModel.Package(code.project().dtoPackageName(), code.dtos().stream().map(d -> new ClassBox(d.className(), null, false,
                 d.fields().stream().map(f -> new Member(Visibility.PRIVATE, f.name(), f.plainType(), false, null)).toList())).toList()));
 
         List<ClassBox> web = new ArrayList<>();
@@ -345,7 +345,27 @@ final class DiagramBuilder {
             }
         }
 
-        Context ctx = new Context(e, cast, self, client, route);
+        items.addAll(ruleItems(new Context(e, cast, self, client, route)));
+
+        if (e.isRest()) {
+            String returned = e.responses().stream().filter(x -> x.statusCode().startsWith("2"))
+                    .min(Comparator.comparing(ResponseSnapshot::statusCode)).orElse(null) instanceof ResponseSnapshot ok
+                    ? ok.statusCode() + (ok.payload() == null ? "" : " " + ok.payload()) : "200";
+            items.add(reply(self, controller, returned.replaceFirst("^\\d+ ?", "").isEmpty() ? "done" : returned.replaceFirst("^\\d+ ", "")));
+            items.add(reply(controller, client, returned));
+        } else if (e.operation() == AsyncOperation.SEND) {
+            items.add(async(self, queue(cast, e.channel(), e.protocol()), e.messagePayload()));
+        }
+        return new Sequence(List.copyOf(cast.participants.values()), items);
+    }
+
+    private record Context(EndpointSnapshot e, Cast cast, String self, String client, boolean route) {
+    }
+
+    /** What an endpoint's processing rules do, in order, with their error handling. */
+    private List<Item> ruleItems(Context ctx) {
+        EndpointSnapshot e = ctx.e();
+        List<Item> items = new ArrayList<>();
         Map<String, List<ErrorHandlingConfig>> targeted = new HashMap<>();
         List<ErrorHandlingConfig> chainLevel = new ArrayList<>();
         for (RuleSnapshot r : e.rules()) {
@@ -374,21 +394,105 @@ final class DiagramBuilder {
         for (ErrorHandlingConfig h : chainLevel) {
             items.add(new Block(BlockType.BREAK, List.of(new Section("if a step fails with " + failure(h), fallback(ctx, h)))));
         }
+        return items;
+    }
 
-        if (e.isRest()) {
-            String returned = e.responses().stream().filter(x -> x.statusCode().startsWith("2"))
-                    .min(Comparator.comparing(ResponseSnapshot::statusCode)).orElse(null) instanceof ResponseSnapshot ok
-                    ? ok.statusCode() + (ok.payload() == null ? "" : " " + ok.payload()) : "200";
-            items.add(reply(self, controller, returned.replaceFirst("^\\d+ ?", "").isEmpty() ? "done" : returned.replaceFirst("^\\d+ ", "")));
-            items.add(reply(controller, client, returned));
-        } else if (e.operation() == AsyncOperation.SEND) {
-            items.add(async(self, queue(cast, e.channel(), e.protocol()), e.messagePayload()));
+    /**
+     * A flow: one sequence diagram across several APIs, step by step. Each step is the API's call (or message) from or to
+     * its actor, and what its rules do. Steps are linked: a message published by one step goes to the broker once, and a
+     * later step that sends or receives the same channel takes it from there.
+     */
+    Sequence flow(ProjectSnapshot.FlowSnapshot flow) {
+        Cast cast = new Cast();
+        List<Item> items = new ArrayList<>();
+        Map<String, EndpointSnapshot> byName = new HashMap<>();
+        project.endpoints().forEach(x -> byName.put(x.name(), x));
+        Set<String> published = new HashSet<>();
+        String serviceLabel = project.name();
+        int n = 0;
+        for (ProjectSnapshot.FlowStepSnapshot step : flow.steps()) {
+            EndpointSnapshot e = byName.get(step.endpoint());
+            if (e == null) continue;
+            n++;
+            boolean route = e.implementationStyle() == ImplementationStyle.PROCESSING_ROUTE;
+            List<Item> body = new ArrayList<>();
+            String actorName = step.actor() == null || step.actor().isBlank()
+                    ? (e.isRest() ? "Client" : e.operation() == AsyncOperation.RECEIVE ? "Publisher" : "Subscribers") : step.actor().strip();
+            String label = n + ". " + e.name() + (e.isRest() ? " (" + e.httpMethod() + " " + e.path() + ")" : " (" + e.operation() + " " + e.channel() + ")");
+            String noteOver;
+            if (e.isRest()) {
+                String actor = cast.add("actor:" + actorName.toLowerCase(Locale.ROOT), actorName, ParticipantType.ACTOR, "a");
+                String self = cast.add("svc", serviceLabel, ParticipantType.PARTICIPANT, "svc");
+                body.add(call(actor, self, e.httpMethod() + " " + e.path() + (e.requestPayload() == null ? "" : " (" + e.requestPayload() + ")")));
+                body.addAll(ruleItems(new Context(e, cast, self, actor, route)));
+                String returned = e.responses().stream().filter(x -> x.statusCode().startsWith("2"))
+                        .min(Comparator.comparing(ResponseSnapshot::statusCode)).orElse(null) instanceof ResponseSnapshot ok
+                        ? ok.statusCode() + (ok.payload() == null ? "" : " " + ok.payload()) : "200";
+                body.add(reply(self, actor, returned));
+                noteOver = actor;
+            } else if (e.operation() == AsyncOperation.RECEIVE) {
+                String q = queue(cast, e.channel(), e.protocol());
+                if (!published.contains(e.channel())) {
+                    String source = cast.add("actor:" + actorName.toLowerCase(Locale.ROOT), actorName, ParticipantType.ACTOR, "a");
+                    body.add(async(source, q, e.messagePayload()));
+                }
+                String self = cast.add("svc", serviceLabel, ParticipantType.PARTICIPANT, "svc");
+                body.add(async(q, self, e.messagePayload()));
+                body.addAll(ruleItems(new Context(e, cast, self, null, route)));
+                noteOver = self;
+            } else {
+                String self = cast.add("svc", serviceLabel, ParticipantType.PARTICIPANT, "svc");
+                body.addAll(ruleItems(new Context(e, cast, self, null, route)));
+                String q = queue(cast, e.channel(), e.protocol());
+                if (!published.contains(e.channel())) body.add(async(self, q, e.messagePayload()));
+                String subscriber = cast.add("actor:" + actorName.toLowerCase(Locale.ROOT), actorName, ParticipantType.ACTOR, "a");
+                body.add(async(q, subscriber, e.messagePayload()));
+                published.add(e.channel());
+                noteOver = subscriber;
+            }
+            for (RuleSnapshot r : e.rules()) {
+                if (r.config() instanceof PublishEventConfig p) published.add(p.destination());
+            }
+            if (flow.callsOnly()) body = new ArrayList<>(callsOnly(body));
+            if (step.note() != null && !step.note().isBlank()) body.add(new Note(noteOver, step.note()));
+            items.add(new Block(BlockType.STEP, List.of(new Section(label, body))));
         }
-        return new Sequence(List.copyOf(cast.participants.values()), items);
+        // Only the parties something passes between (the calls-only view leaves some out).
+        Set<String> used = new HashSet<>();
+        collectParticipants(items, used);
+        return new Sequence(cast.participants.values().stream().filter(x -> used.contains(x.id())).toList(), items);
     }
 
-    private record Context(EndpointSnapshot e, Cast cast, String self, String client, boolean route) {
+    private static void collectParticipants(List<Item> items, Set<String> used) {
+        for (Item i : items) {
+            switch (i) {
+                case Message m -> { used.add(m.from()); used.add(m.to()); }
+                case Note n -> used.add(n.over());
+                case Block b -> b.sections().forEach(s -> collectParticipants(s.items(), used));
+            }
+        }
     }
+
+    /** Only what passes between parties: no steps a party takes on its own, no failure exits. */
+    private static List<Item> callsOnly(List<Item> items) {
+        List<Item> out = new ArrayList<>();
+        for (Item i : items) {
+            switch (i) {
+                case Message m -> { if (!m.from().equals(m.to())) out.add(m); }
+                case Note n -> { }
+                case Block b when b.type() == BlockType.BREAK -> { }
+                case Block b -> {
+                    List<Section> sections = b.sections().stream().map(s -> new Section(s.label(), callsOnly(s.items()))).toList();
+                    if (sections.stream().anyMatch(s -> !s.items().isEmpty())) {
+                        if (b.type() == BlockType.ALT) out.add(new Block(b.type(), sections));
+                        else out.addAll(sections.get(0).items());
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
 
     private List<Item> step(Context ctx, RuleSnapshot r, String current) {
         String self = ctx.self();

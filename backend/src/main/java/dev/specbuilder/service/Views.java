@@ -14,7 +14,7 @@ final class Views {
 
     static ProjectView project(Project p, long payloadCount, long endpointCount) {
         return new ProjectView(p.getId(), p.getName(), p.getBasePackage(), p.getVersion(), p.getDescription(),
-                p.getDefaultImplementationStyle(), p.isAllowCircularReferences(), p.isLibrary(), payloadCount, endpointCount,
+                p.getDefaultImplementationStyle(), p.isAllowCircularReferences(), p.isLibrary(), p.getDtoSuffix(), p.getDtoPackage(), p.getDtoStyle(), payloadCount, endpointCount,
                 p.getCreatedAt(), p.getUpdatedAt());
     }
 
@@ -41,7 +41,7 @@ final class Views {
                         .map(r -> new ResponseDto(r.getStatusCode(), r.getDescription(), id(r.getPayload()), name(r.getPayload())))
                         .toList(),
                 List.copyOf(e.getSecurity()), e.getChannel(), e.getAsyncOperation(), e.getProtocol(),
-                id(e.getMessagePayload()), name(e.getMessagePayload()), e.getRules().size());
+                id(e.getMessagePayload()), name(e.getMessagePayload()), e.getRules().size(), e.getApplication(), e.getRepository());
     }
 
     private static UUID id(Payload p) {

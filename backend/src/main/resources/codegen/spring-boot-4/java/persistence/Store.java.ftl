@@ -1,7 +1,7 @@
 package ${project.basePackage}.persistence;
 
 <#if item.hasSource()>
-import ${project.basePackage}.dto.${item.sourceType};
+import ${project.dtoPackage}.${item.sourceType};
 </#if>
 import ${project.basePackage}.error.NotFoundException;
 import ${project.basePackage}.error.PersistenceFailedException;
@@ -25,7 +25,7 @@ public class ${item.storeClass} {
     public ${item.sourceType} save(${item.sourceType} dto) {
         ${item.className} entity = new ${item.className}();
 <#if item.idFromDto>
-        entity.${item.id.setter()}(dto.${item.id.getter()}());
+        entity.${item.id.setter()}(dto.${item.id.dtoGetter()}());
 </#if>
 <#if item.idStrategy == "UUID_IF_MISSING">
         if (entity.${item.id.getter()}() == null) {
@@ -48,6 +48,9 @@ public class ${item.storeClass} {
     }
 
     private ${item.sourceType} toDto(${item.className} entity) {
+<#if project.records>
+        return new ${item.sourceType}(<#list item.dtoArgs as a>${a}<#sep>, </#sep></#list>);
+<#else>
         ${item.sourceType} dto = new ${item.sourceType}();
 <#if item.idFromDto>
         dto.${item.id.setter()}(entity.${item.id.getter()}());
@@ -56,11 +59,12 @@ public class ${item.storeClass} {
         dto.${c.setter()}(entity.${c.getter()}());
 </#list>
         return dto;
+</#if>
     }
 
     private void apply(${item.sourceType} dto, ${item.className} entity) {
 <#list item.columns as c>
-        entity.${c.setter()}(dto.${c.getter()}());
+        entity.${c.setter()}(dto.${c.dtoGetter()}());
 </#list>
     }
 </#if>

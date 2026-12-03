@@ -4,7 +4,7 @@
 <#assign amqp = item.listenerEndpoints?filter(e -> e.protocol == "AMQP")?has_content>
 package ${project.basePackage}.messaging;
 
-import ${project.basePackage}.dto.*;
+import ${project.dtoPackage}.*;
 import ${project.basePackage}.service.${item.serviceClass};
 import ${project.basePackage}.support.Expressions;
 import java.math.BigDecimal;
