@@ -56,7 +56,7 @@ public class AccessAdminService {
 
     @Transactional(readOnly = true)
     public List<FeatureView> features() {
-        return Arrays.stream(Feature.values()).map(f -> new FeatureView(f, f.group(), f.label(), f.description())).toList();
+        return Arrays.stream(Feature.values()).filter(Feature::offered).map(f -> new FeatureView(f, f.group(), f.label(), f.description())).toList();
     }
 
     @Transactional(readOnly = true)
@@ -64,7 +64,7 @@ public class AccessAdminService {
         Map<UUID, Long> counts = new HashMap<>();
         users.findAll().forEach(u -> u.getRoles().forEach(r -> counts.merge(r.getId(), 1L, Long::sum)));
         return roles.findAllByOrderByPositionAscNameAsc().stream()
-                .map(r -> new RoleView(r.getId(), r.getName(), r.getDescription(), r.isSystemRole(), EnumSet.copyOf(withNone(r.getFeatures())),
+                .map(r -> new RoleView(r.getId(), r.getName(), r.getDescription(), r.isSystemRole(), offered(r.getFeatures()),
                         counts.getOrDefault(r.getId(), 0L)))
                 .toList();
     }
@@ -235,7 +235,7 @@ public class AccessAdminService {
 
     private RoleView role(AppRole r) {
         long count = users.findAll().stream().filter(u -> u.getRoles().contains(r)).count();
-        return new RoleView(r.getId(), r.getName(), r.getDescription(), r.isSystemRole(), EnumSet.copyOf(withNone(r.getFeatures())), count);
+        return new RoleView(r.getId(), r.getName(), r.getDescription(), r.isSystemRole(), offered(r.getFeatures()), count);
     }
 
     private static UserView user(AppUser u) {
@@ -247,6 +247,13 @@ public class AccessAdminService {
 
     private static String roleNames(AppUser u) {
         return u.getRoles().stream().map(AppRole::getName).sorted().toList().toString();
+    }
+
+    /** The role's features this build offers (an edition's, only where the edition is). */
+    private static Set<Feature> offered(Set<Feature> f) {
+        Set<Feature> out = EnumSet.noneOf(Feature.class);
+        f.stream().filter(Feature::offered).forEach(out::add);
+        return out;
     }
 
     private static Set<Feature> withNone(Set<Feature> f) {

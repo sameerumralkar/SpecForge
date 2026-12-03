@@ -754,6 +754,9 @@ give a role a feature, then **Save**. Changes apply at once, even to people alre
 
 - **New role** makes your own role, optionally starting from another role's features.
 - The four roles above can't be renamed or deleted, but their features can be changed.
+- Editions add features of their own under "Integrations": **Push code to Bitbucket** (the Bitbucket edition) and
+  **Run agents** (the Agents edition). The first time an edition starts, SA Maker and Admin get its feature. Pushing
+  generated code doesn't change a project's design, so it works on live projects without starting a change.
 - SpecForge never lets the last person who can manage users and roles lose that: it refuses the change.
 
 **Administration → Users** links people to roles. There you can:

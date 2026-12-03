@@ -13,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -31,6 +33,8 @@ public class AccessInitializer implements ApplicationRunner {
     private final PasswordEncoder encoder;
     private final AuthProperties properties;
     private final String dataDir;
+    @org.springframework.beans.factory.annotation.Autowired
+    private AuditEventRepository audit;
 
     public AccessInitializer(AppRoleRepository roles, AppUserRepository users, PasswordEncoder encoder, AuthProperties properties,
                              @Value("${specforge.data-dir:./data}") String dataDir) {
@@ -50,6 +54,20 @@ public class AccessInitializer implements ApplicationRunner {
             role("SA Checker", "Solution architect who reviews: approves or rejects changes made by others.", Feature.CHECKER, 2);
             role("Admin", "Manages users, roles, reference data and the audit log; can also make and check changes.", Feature.ADMIN, 3);
             log.info("Made the roles Viewer, SA Maker, SA Checker and Admin");
+        }
+        // An edition's own features, the first time this database runs with the edition: SA Maker and Admin get them.
+        for (Feature f : Feature.editionFeatures()) {
+            if (audit.existsByActionAndTarget("FEATURE_ADDED", f.name())) continue;
+            for (String name : List.of("SA Maker", "Admin")) {
+                roles.findByNameIgnoreCase(name).ifPresent(r -> {
+                    Set<Feature> features = EnumSet.noneOf(Feature.class);
+                    features.addAll(r.getFeatures());
+                    features.add(f);
+                    r.setFeatures(features);
+                });
+            }
+            audit.save(new AuditEvent("SpecForge", "FEATURE_ADDED", f.name(), "given to SA Maker and Admin"));
+            log.info("Added the feature {} to SA Maker and Admin", f.label());
         }
         if (properties.isEnabled() && users.count() == 0) {
             boolean given = !properties.getInitialAdminPassword().isBlank();

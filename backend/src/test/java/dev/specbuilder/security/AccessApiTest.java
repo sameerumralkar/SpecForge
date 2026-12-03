@@ -90,7 +90,8 @@ class AccessApiTest {
         assertThat(byRole.get("Viewer")).containsExactlyInAnyOrder("PROJECT_VIEW", "REPORTS_VIEW", "CODE_DOWNLOAD");
         assertThat(byRole.get("SA Maker")).contains("ENDPOINT_EDIT", "CHANGE_SUBMIT").doesNotContain("CHANGE_APPROVE", "USER_ADMIN");
         assertThat(byRole.get("SA Checker")).contains("CHANGE_APPROVE").doesNotContain("ENDPOINT_EDIT", "CHANGE_SUBMIT");
-        assertThat(admin.get("/api/admin/features").expect(200).json().size()).isEqualTo(Feature.values().length);
+        assertThat(admin.get("/api/admin/features").expect(200).json().size())
+                .isEqualTo((int) Arrays.stream(Feature.values()).filter(Feature::offered).count());
     }
 
     @Test

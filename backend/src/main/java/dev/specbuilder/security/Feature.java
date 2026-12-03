@@ -36,7 +36,35 @@ public enum Feature {
     ROLE_ADMIN("Administration", "Manage roles", "Create roles and choose which features each role has."),
     REFERENCE_DATA_ADMIN("Administration", "Manage channels, segments and entities", "The values that classify capabilities."),
     APPLICATION_ADMIN("Administration", "Manage applications and repositories", "The applications and repositories endpoints are assigned to."),
-    AUDIT_VIEW("Administration", "View the audit log", "Sign-ins, approvals and administration, with who and when.");
+    AUDIT_VIEW("Administration", "View the audit log", "Sign-ins, approvals and administration, with who and when."),
+
+    // Editions: offered only where the edition provides them (see enableEdition)
+    BITBUCKET_PUSH("Integrations", "Push code to Bitbucket", "Set a project's Bitbucket repository, and push its generated code there as a pull request."),
+    AGENT_RUN("Integrations", "Run agents", "Ask SpecForge's agents to design or change a project.");
+
+    private static final Set<Feature> EDITION_ONLY = EnumSet.of(BITBUCKET_PUSH, AGENT_RUN);
+    private static final Set<Feature> ENABLED_EDITION = java.util.Collections.synchronizedSet(EnumSet.noneOf(Feature.class));
+
+    /**
+     * An edition (e.g. Bitbucket, Agents) offers its own feature: it shows in the role matrix, and on the edition's first
+     * start SA Maker and Admin get it. Call it while the edition's beans are made.
+     */
+    public static void enableEdition(Feature feature) {
+        if (!EDITION_ONLY.contains(feature)) throw new IllegalArgumentException(feature + " is not an edition feature");
+        ENABLED_EDITION.add(feature);
+    }
+
+    /** Whether this build offers the feature: every core feature, and the features of the editions it includes. */
+    public boolean offered() {
+        return !EDITION_ONLY.contains(this) || ENABLED_EDITION.contains(this);
+    }
+
+    /** The edition features this build offers. */
+    public static Set<Feature> editionFeatures() {
+        synchronized (ENABLED_EDITION) {
+            return ENABLED_EDITION.isEmpty() ? EnumSet.noneOf(Feature.class) : EnumSet.copyOf(ENABLED_EDITION);
+        }
+    }
 
     private final String group;
     private final String label;
@@ -60,7 +88,8 @@ public enum Feature {
     public static final Set<Feature> VIEWER = EnumSet.of(PROJECT_VIEW, REPORTS_VIEW, CODE_DOWNLOAD);
 
     public static final Set<Feature> MAKER = union(VIEWER, EnumSet.of(PROJECT_CREATE, PROJECT_SETTINGS, PROJECT_DELETE,
-            CAPABILITY_EDIT, ENDPOINT_EDIT, RULE_EDIT, OBJECT_EDIT, FIELD_INVENTORY_EDIT, ERROR_CODE_EDIT, LIBRARY_EDIT, DATABASE_EDIT, CHANGE_SUBMIT));
+            CAPABILITY_EDIT, ENDPOINT_EDIT, RULE_EDIT, OBJECT_EDIT, FIELD_INVENTORY_EDIT, ERROR_CODE_EDIT, LIBRARY_EDIT, DATABASE_EDIT, CHANGE_SUBMIT,
+            BITBUCKET_PUSH, AGENT_RUN));
 
     public static final Set<Feature> CHECKER = union(VIEWER, EnumSet.of(CHANGE_APPROVE));
 

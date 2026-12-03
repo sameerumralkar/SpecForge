@@ -9,4 +9,6 @@ import java.util.UUID;
 public interface AuditEventRepository extends JpaRepository<AuditEvent, UUID> {
 
     List<AuditEvent> findAllByOrderByAtDesc(Pageable page);
+
+    boolean existsByActionAndTarget(String action, String target);
 }

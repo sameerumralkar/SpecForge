@@ -42,7 +42,7 @@ cd frontend && npm install && npm run dev  # UI on http://localhost:5173 (calls 
 Tests:
 
 ```bash
-cd backend && mvn test        # 216 tests; see the notes below
+cd backend && mvn test        # 217 tests; see the notes below
 cd frontend && npm test       # 134 component and unit tests (Vitest + Testing Library)
 ```
 

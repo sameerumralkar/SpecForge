@@ -41,6 +41,16 @@ import java.util.function.Function;
 @Transactional
 public class ChangeService {
 
+    private static final Set<String> OUTPUT_PATHS = new java.util.concurrent.CopyOnWriteArraySet<>(List.of("/generations"));
+
+    /**
+     * For editions: calls to {@code /api/projects/{id}<pathPrefix>...} produce output rather than change the design
+     * (e.g. "/bitbucket"), so they are allowed on live projects without a change.
+     */
+    public static void allowOnLiveProjects(String pathPrefix) {
+        OUTPUT_PATHS.add(pathPrefix);
+    }
+
     public record ChangeView(UUID id, Kind kind, Status status, UUID projectId, UUID draftId, String projectName, boolean library,
                              String title, String description, String maker, Instant createdAt, Instant submittedAt, String checker,
                              Instant decidedAt, String decisionComment, boolean mine, boolean canEdit, boolean canApprove,
@@ -312,7 +322,8 @@ public class ChangeService {
             }
             return;
         }
-        if (rest != null && rest.startsWith("/generations")) return; // saving a snapshot doesn't change the design
+        // Output, not design (a saved snapshot, an edition's pushes): allowed on live projects.
+        if (rest != null && OUTPUT_PATHS.stream().anyMatch(rest::startsWith)) return;
         if (access.can(Feature.DIRECT_EDIT)) return;
         UUID open = changes.openFor(p.getId()).map(ChangeRequest::getId).orElse(null);
         throw new ChangeConflict("LIVE_PROJECT", deleting
