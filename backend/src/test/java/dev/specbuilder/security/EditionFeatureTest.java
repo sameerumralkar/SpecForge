@@ -42,9 +42,13 @@ class EditionFeatureTest {
     void anEditionFeatureIsOfferedAndGivenOnce() {
         SignedInClient admin = new SignedInClient(mvc);
         admin.signIn("admin", "Admin-pass-123").expect(200);
-        assertThat(admin.get("/api/admin/features").json().findValuesAsString("feature")).contains("BITBUCKET_PUSH").doesNotContain("AGENT_RUN");
+        // (The Agents edition offers Run agents too; elsewhere it isn't offered.)
+        List<String> offered = admin.get("/api/admin/features").json().findValuesAsString("feature");
+        assertThat(offered).contains("BITBUCKET_PUSH");
+        assertThat(offered.contains("AGENT_RUN")).isEqualTo(Feature.AGENT_RUN.offered());
         Map<String, JsonNode> roles = roles(admin);
-        assertThat(roles.get("SA Maker").get("features").toString()).contains("BITBUCKET_PUSH").doesNotContain("AGENT_RUN");
+        assertThat(roles.get("SA Maker").get("features").toString()).contains("BITBUCKET_PUSH");
+        assertThat(roles.get("SA Maker").get("features").toString().contains("AGENT_RUN")).isEqualTo(Feature.AGENT_RUN.offered());
         assertThat(roles.get("Viewer").get("features").toString()).doesNotContain("BITBUCKET_PUSH");
 
         // An admin takes it away from SA Maker; a restart doesn't give it back.
