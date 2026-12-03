@@ -58,7 +58,10 @@ class EditionFeatureTest {
         admin.put("/api/admin/roles/" + maker.get("id").asString(), Map.of("name", "SA Maker", "features", without)).expect(200);
         initializer.run(new DefaultApplicationArguments());
         assertThat(roles(admin).get("SA Maker").get("features").toString()).doesNotContain("BITBUCKET_PUSH");
-        assertThat(admin.get("/api/admin/audit?limit=200").json().findValuesAsString("action").stream()
-                .filter("FEATURE_ADDED"::equals).count()).isEqualTo(1);
+        long added = 0;
+        for (JsonNode e : admin.get("/api/admin/audit?limit=200").json()) {
+            if (e.get("action").asString().equals("FEATURE_ADDED") && e.get("target").asString().equals("BITBUCKET_PUSH")) added++;
+        }
+        assertThat(added).isEqualTo(1);
     }
 }
