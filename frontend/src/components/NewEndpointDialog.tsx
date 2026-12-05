@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup } from '@mui/material'
 import { api } from '../api/client'
-import { useMeta, usePayloads, useRefreshProject } from '../api/hooks'
+import { useMeta, usePayloads, useReferenceData, useRefreshProject } from '../api/hooks'
+import { OwnershipSelects } from '../editors/EndpointDefinition'
 import type { Endpoint, EndpointKind, EndpointRequest, HttpMethod } from '../api/types'
 import { syncPathParams } from '../lib/paths'
 import { ErrorSummary } from './ErrorSummary'
@@ -24,19 +25,25 @@ export function NewEndpointDialog({ projectId, open, onClose, onCreated }: {
   const [channel, setChannel] = useState('')
   const [operation, setOperation] = useState<'SEND' | 'RECEIVE'>('RECEIVE')
   const [messagePayloadId, setMessagePayloadId] = useState('')
+  // Who owns it: chosen from the lists admins keep (Administration → Applications and repositories).
+  const lists = useReferenceData().data
+  const [application, setApplication] = useState('')
+  const [repository, setRepository] = useState('')
   const [error, setError] = useState<unknown>(null)
 
   const create = async () => {
     const body: EndpointRequest = kind === 'REST'
       ? { kind, name, tags: [], httpMethod: method, path, parameters: syncPathParams(path, []),
-          responses: [{ statusCode: '200', description: 'OK' }], security: [] }
+          responses: [{ statusCode: '200', description: 'OK' }], security: [], application, repository }
       : { kind, name, tags: [], channel, operation, protocol: 'KAFKA', messagePayloadId: messagePayloadId || null,
-          parameters: [], responses: [], security: [] }
+          parameters: [], responses: [], security: [], application, repository }
     try {
       const endpoint = await api.createEndpoint(projectId, body)
       await refresh(projectId)
       setError(null)
       setName('')
+      setApplication('')
+      setRepository('')
       onClose()
       onCreated(endpoint)
     } catch (e) {
@@ -80,6 +87,8 @@ export function NewEndpointDialog({ projectId, open, onClose, onCreated }: {
               </TextField>
             </>
           )}
+          <OwnershipSelects applications={lists?.applications} repositories={lists?.repositories} errors={(f) => errorText(error, f)}
+            application={application} repository={repository} onChange={(a, r) => { setApplication(a); setRepository(r) }} />
         </Stack>
       </DialogContent>
       <DialogActions>

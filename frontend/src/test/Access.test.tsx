@@ -228,7 +228,7 @@ describe('Administration', () => {
     expect(within(screen.getByRole('table', { name: 'Application values' })).getByText('2 endpoints')).toBeInTheDocument()
     await user.type(screen.getByLabelText('New repository code'), 'lending/loan-api')
     await user.click(within(screen.getByLabelText('New repository code').closest('form')!).getByRole('button', { name: 'Add' }))
-    expect(create).toHaveBeenCalledWith('REPOSITORY', { code: 'lending/loan-api', label: null })
+    expect(create).toHaveBeenCalledWith('REPOSITORY', { code: 'lending/loan-api', label: null, application: null })
   })
 
   it('shows only the tabs a role allows', () => {
@@ -255,6 +255,75 @@ describe('Endpoint application and repository', () => {
     await user.click(screen.getByRole('combobox', { name: 'Repository' }))
     await user.click(screen.getByRole('option', { name: 'None' }))
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ repository: '' }))
+  })
+})
+
+describe('Applications and their repositories', () => {
+  const LINKED = {
+    ...REFERENCE,
+    applications: [{ id: 'a1', kind: 'APPLICATION', code: 'Payments Hub', label: null, position: 0, active: true, usedBy: 0 },
+      { id: 'a3', kind: 'APPLICATION', code: 'Lending', label: null, position: 1, active: true, usedBy: 0 }],
+    repositories: [{ id: 'r1', kind: 'REPOSITORY', code: 'payments/card-api', label: null, position: 0, active: true, usedBy: 0, application: 'Payments Hub' },
+      { id: 'r2', kind: 'REPOSITORY', code: 'lending/loan-api', label: null, position: 1, active: true, usedBy: 0, application: 'Lending' },
+      { id: 'r3', kind: 'REPOSITORY', code: 'shared/common', label: null, position: 2, active: true, usedBy: 0, application: null }],
+  } as ReferenceData
+
+  it('offers the chosen application\'s repositories, and a repository brings its application', async () => {
+    const user = userEvent.setup()
+    const { NewEndpointDialog } = await import('../components/NewEndpointDialog')
+    const create = vi.spyOn(api, 'createEndpoint').mockResolvedValue({ id: 'e9' } as never)
+    renderWithProviders(<NewEndpointDialog projectId="p" open onClose={() => undefined} onCreated={() => undefined} />,
+      [[['reference-data'], LINKED], [['projects', 'p', 'payloads'], []]])
+    await user.type(screen.getByLabelText(/^Name/), 'refund')
+    // A repository first: its application comes with it.
+    await user.click(screen.getByRole('combobox', { name: 'Repository' }))
+    await user.click(screen.getByRole('option', { name: 'lending/loan-api' }))
+    expect(screen.getByRole('combobox', { name: 'Application' })).toHaveTextContent('Lending')
+    // Another application drops a repository of a different one, and offers its own (and those of none).
+    await user.click(screen.getByRole('combobox', { name: 'Application' }))
+    await user.click(screen.getByRole('option', { name: 'Payments Hub' }))
+    expect(screen.getByRole('combobox', { name: 'Repository' })).toHaveTextContent('None')
+    await user.click(screen.getByRole('combobox', { name: 'Repository' }))
+    expect(screen.getByRole('option', { name: 'payments/card-api' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'shared/common' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'lending/loan-api' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('option', { name: 'payments/card-api' }))
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('p', expect.objectContaining({ application: 'Payments Hub', repository: 'payments/card-api' })))
+  })
+
+  it('lets admins put a repository under an application', async () => {
+    const user = userEvent.setup()
+    const update = vi.spyOn(api, 'updateReferenceValue').mockResolvedValue(LINKED.repositories[2])
+    vi.spyOn(api, 'referenceData').mockResolvedValue(LINKED)
+    renderWithProviders(<Routes><Route path="/admin/:tab?" element={<AdminPage />} /></Routes>,
+      [[['me'], me('apps', ['PROJECT_VIEW', 'APPLICATION_ADMIN'])], [['reference-data'], LINKED]], '/admin/applications')
+    const repos = screen.getByRole('table', { name: 'Repository values' })
+    expect(within(repos).getByLabelText('payments/card-api application')).toHaveTextContent('Payments Hub')
+    await user.click(within(repos).getByLabelText('shared/common application'))
+    await user.click(screen.getByRole('option', { name: 'Lending' }))
+    expect(update).toHaveBeenCalledWith('REPOSITORY', 'r3', expect.objectContaining({ code: 'shared/common', application: 'Lending' }))
+  })
+})
+
+describe('New endpoint dialog', () => {
+  it('sets the application and repository when the endpoint is made', async () => {
+    const user = userEvent.setup()
+    const { NewEndpointDialog } = await import('../components/NewEndpointDialog')
+    const create = vi.spyOn(api, 'createEndpoint').mockResolvedValue({ id: 'e9' } as never)
+    const onCreated = vi.fn()
+    renderWithProviders(<NewEndpointDialog projectId="p" open onClose={() => undefined} onCreated={onCreated} />,
+      [[['reference-data'], REFERENCE], [['projects', 'p', 'payloads'], []]])
+    await user.type(screen.getByLabelText(/^Name/), 'refund')
+    await user.click(screen.getByRole('combobox', { name: 'Application' }))
+    expect(screen.queryByRole('option', { name: /Old Core/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('option', { name: 'Payments Hub – Card payments' }))
+    await user.click(screen.getByRole('combobox', { name: 'Repository' }))
+    await user.click(screen.getByRole('option', { name: 'payments/card-api' }))
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith('p', expect.objectContaining({
+      name: 'refund', application: 'Payments Hub', repository: 'payments/card-api' })))
+    expect(onCreated).toHaveBeenCalled()
   })
 })
 

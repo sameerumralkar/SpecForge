@@ -227,6 +227,14 @@ public class EndpointService {
                 : referenceData.checkOne(dev.specbuilder.domain.ReferenceKind.APPLICATION, request.application(), target.getApplication(), "application", errors);
         String repository = request.repository() == null ? target.getRepository()
                 : referenceData.checkOne(dev.specbuilder.domain.ReferenceKind.REPOSITORY, request.repository(), target.getRepository(), "repository", errors);
+        // A repository belongs to an application: a repository alone brings its application; a different one is refused.
+        String owner = referenceData.applicationOf(repository);
+        if (owner != null) {
+            if (application == null) application = owner;
+            else if (!owner.equalsIgnoreCase(application)) {
+                errors.add("repository", repository + " belongs to the application " + owner + ", not " + application);
+            }
+        }
         errors.throwIfAny();
 
         target.setApplication(application);

@@ -253,7 +253,8 @@ message sent to or received from a channel). The endpoint editor has five tabs.
 
 ### Application and repository
 
-On the **Definition** tab, two drop-downs say who owns the endpoint:
+When you create an endpoint (**New endpoint**), and later on its **Definition** tab, two drop-downs say who owns
+it:
 
 - **Application**: the application it belongs to, e.g. *Payments Hub*;
 - **Repository**: the repository its code lives in, e.g. *payments/card-api*.
@@ -268,6 +269,14 @@ Each is optional: choose **None** to leave it empty.
   - reorder values;
   - retire a value: endpoints keep it, but it can't be chosen any more;
   - delete a value: only if no endpoint uses it.
+- **A repository can belong to an application.** In **Administration → Applications and repositories**, set each
+  repository's **Application**, when adding it or later. Then, on an endpoint:
+  - choosing an application offers its repositories, plus those of no application;
+  - choosing a repository of an application sets that application;
+  - changing the application clears a repository of another one.
+
+  SpecForge refuses an endpoint whose repository belongs to a different application. Renaming an application
+  keeps its repositories with it. An application that still has repositories can't be deleted.
 - **Endpoints** (the list) has Application and Repository columns, which you can sort, filter and download.
 - They are part of the project export, and copying an endpoint keeps them.
 

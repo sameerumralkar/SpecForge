@@ -50,12 +50,9 @@ export function EndpointDefinition({ value, onChange, allTags, error }: {
             <Autocomplete multiple freeSolo options={allTags} value={value.tags} onChange={(_, tags) => set('tags', tags as string[])}
               renderValue={(tags, getItemProps) => tags.map((t, index) => <Chip label={t} {...getItemProps({ index })} key={t} />)}
               renderInput={(params) => <TextField {...params} label="Tags" helperText="The first tag groups the endpoint in the sidebar and the spec" />} />
-            <Stack direction="row" spacing={2}>
-              <AssignmentSelect label="Application" values={lists?.applications} value={value.application ?? ''} onChange={(v) => set('application', v)}
-                error={err('application')} hint="The application this endpoint belongs to" />
-              <AssignmentSelect label="Repository" values={lists?.repositories} value={value.repository ?? ''} onChange={(v) => set('repository', v)}
-                error={err('repository')} hint="Where its code lives" />
-            </Stack>
+            <OwnershipSelects applications={lists?.applications} repositories={lists?.repositories} errors={err}
+              application={value.application ?? ''} repository={value.repository ?? ''}
+              onChange={(application, repository) => onChange({ ...value, application, repository })} />
           </Stack>
         </CardContent>
       </Card>
@@ -111,7 +108,7 @@ export function EndpointDefinition({ value, onChange, allTags, error }: {
  * One of the admin lists (applications, repositories) as a drop-down. A retired value stays selectable only on the
  * endpoint that already has it.
  */
-function AssignmentSelect({ label, values, value, onChange, error, hint }: {
+export function AssignmentSelect({ label, values, value, onChange, error, hint }: {
   label: string
   values: ReferenceValue[] | undefined
   value: string
@@ -134,3 +131,29 @@ function AssignmentSelect({ label, values, value, onChange, error, hint }: {
   )
 }
 
+/**
+ * The endpoint's application and repository, kept in step: choosing an application offers its repositories (and those of
+ * no application); choosing a repository of an application sets that application; changing the application drops a
+ * repository of another one.
+ */
+export function OwnershipSelects({ applications, repositories, application, repository, onChange, errors }: {
+  applications: ReferenceValue[] | undefined
+  repositories: ReferenceValue[] | undefined
+  application: string
+  repository: string
+  onChange: (application: string, repository: string) => void
+  errors?: (field: string) => string | undefined
+}) {
+  const ownerOf = (code: string) => repositories?.find((r) => r.code === code)?.application ?? ''
+  const offered = (repositories ?? []).filter((r) => !application || !r.application || r.application === application || r.code === repository)
+  return (
+    <Stack direction="row" spacing={2}>
+      <AssignmentSelect label="Application" values={applications} value={application}
+        onChange={(a) => onChange(a, repository && ownerOf(repository) && ownerOf(repository) !== a ? '' : repository)}
+        error={errors?.('application')} hint="The application this endpoint belongs to" />
+      <AssignmentSelect label="Repository" values={offered} value={repository}
+        onChange={(r) => onChange(ownerOf(r) || application, r)}
+        error={errors?.('repository')} hint={application ? `Repositories of ${application}, and those of no application` : 'Where its code lives'} />
+    </Stack>
+  )
+}

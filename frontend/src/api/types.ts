@@ -533,8 +533,10 @@ export interface ReferenceValue {
   position: number
   /** Retired values stay on the capabilities that have them, but can't be picked any more. */
   active: boolean
-  /** How many capabilities have it. */
+  /** How many capabilities (or endpoints) have it. */
   usedBy: number
+  /** A repository's application (its code), if it belongs to one. */
+  application?: string | null
 }
 
 export interface ReferenceData {
@@ -551,6 +553,8 @@ export interface ReferenceValueRequest {
   label?: string | null
   active?: boolean
   position?: number | null
+  /** For a repository: its application's code; empty for none; left out, it stays. */
+  application?: string | null
 }
 
 // ---------------------------------------------------------------- sign-in and access

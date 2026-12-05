@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  Box, Button, Card, CardContent, Chip, IconButton, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
+  Box, Button, Card, CardContent, Chip, IconButton, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward'
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
@@ -35,14 +35,17 @@ export function ReferenceDataTab() {
 }
 
 /** One admin-maintained list: add, rename (renamed wherever used), reorder, retire, delete when unused. */
-export function ValueList({ kind, title, hint, values, usedBy = 'capabilit' }: {
+export function ValueList({ kind, title, hint, values, usedBy = 'capabilit', applications }: {
   kind: ReferenceKind
   title: string
   hint: string
   values: ReferenceValue[]
   /** What holds the values: "capabilit" (capability/capabilities) or "endpoint". */
   usedBy?: 'capabilit' | 'endpoint'
+  /** For repositories: the applications one can belong to (adds an Application column). */
+  applications?: ReferenceValue[]
 }) {
+  const [newApplication, setNewApplication] = useState('')
   const noun = (n: number) => (usedBy === 'endpoint' ? `endpoint${n === 1 ? '' : 's'}` : `capabilit${n === 1 ? 'y' : 'ies'}`)
   const client = useQueryClient()
   const [error, setError] = useState<unknown>(null)
@@ -60,7 +63,7 @@ export function ValueList({ kind, title, hint, values, usedBy = 'capabilit' }: {
       setError(e)
     }
   }
-  const save = (v: ReferenceValue, change: Partial<{ code: string; label: string; active: boolean; position: number }>) =>
+  const save = (v: ReferenceValue, change: Partial<{ code: string; label: string; active: boolean; position: number; application: string }>) =>
     act(() => api.updateReferenceValue(kind, v.id, { code: v.code, label: v.label, active: v.active, ...change }))
 
   return (
@@ -74,6 +77,7 @@ export function ValueList({ kind, title, hint, values, usedBy = 'capabilit' }: {
             <TableRow>
               <TableCell sx={{ width: 160 }}>Code</TableCell>
               <TableCell>Description</TableCell>
+              {applications && <TableCell sx={{ width: 200 }}>Application</TableCell>}
               <TableCell sx={{ width: 110 }}>Can be picked</TableCell>
               <TableCell sx={{ width: 120 }}>Used by</TableCell>
               <TableCell sx={{ width: 150 }} />
@@ -93,6 +97,15 @@ export function ValueList({ kind, title, hint, values, usedBy = 'capabilit' }: {
                     <TextField size="small" fullWidth value={edit.label} onChange={(e) => setEdits({ ...edits, [v.id]: { ...edit, label: e.target.value } })}
                       slotProps={{ htmlInput: { 'aria-label': `${title} description ${v.code}` } }} />
                   </TableCell>
+                  {applications && (
+                    <TableCell>
+                      <TextField select size="small" fullWidth value={v.application ?? ''} onChange={(e) => save(v, { application: e.target.value })}
+                        slotProps={{ htmlInput: { 'aria-label': `${v.code} application` }, select: { displayEmpty: true } }}>
+                        <MenuItem value=""><em>none</em></MenuItem>
+                        {applications.filter((a) => a.active || a.code === v.application).map((a) => <MenuItem key={a.id} value={a.code}>{a.code}</MenuItem>)}
+                      </TextField>
+                    </TableCell>
+                  )}
                   <TableCell>
                     <Tooltip title={v.active ? `Retire it: ${noun(2)} keep it, but it can no longer be picked` : 'Make it available again'}>
                       <Switch checked={v.active} onChange={(e) => save(v, { active: e.target.checked })} slotProps={{ input: { 'aria-label': `${v.code} can be picked` } }} />
@@ -122,10 +135,18 @@ export function ValueList({ kind, title, hint, values, usedBy = 'capabilit' }: {
         </Table>
         <Box component="form" sx={{ display: 'flex', gap: 1, mt: 2 }} onSubmit={(e) => {
           e.preventDefault()
-          act(() => api.createReferenceValue(kind, { code: code.trim(), label: label.trim() || null })).then(() => { setCode(''); setLabel('') })
+          act(() => api.createReferenceValue(kind, { code: code.trim(), label: label.trim() || null, ...(applications ? { application: newApplication || null } : {}) }))
+            .then(() => { setCode(''); setLabel('') })
         }}>
           <TextField size="small" label={`New ${title.toLowerCase()} code`} value={code} onChange={(e) => setCode(e.target.value)} sx={{ width: 180 }} />
           <TextField size="small" label="Description" value={label} onChange={(e) => setLabel(e.target.value)} sx={{ flex: 1 }} />
+          {applications && (
+            <TextField select size="small" label="Of application" value={newApplication} onChange={(e) => setNewApplication(e.target.value)} sx={{ width: 200 }}
+              slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
+              <MenuItem value=""><em>none</em></MenuItem>
+              {applications.filter((a) => a.active).map((a) => <MenuItem key={a.id} value={a.code}>{a.code}</MenuItem>)}
+            </TextField>
+          )}
           <Button type="submit" variant="outlined" disabled={!code.trim()}>Add</Button>
         </Box>
       </CardContent>

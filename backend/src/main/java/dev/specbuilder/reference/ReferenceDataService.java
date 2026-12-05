@@ -31,7 +31,9 @@ public class ReferenceDataService {
     private static final Pattern LONG_CODE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_./ -]{0,99}");
 
     /** One value, with how many capabilities (in every project) hold it. */
-    public record ValueView(UUID id, ReferenceKind kind, String code, String label, int position, boolean active, long usedBy) {
+    /** {@code application}: a repository's application (its code), if it belongs to one. */
+    public record ValueView(UUID id, ReferenceKind kind, String code, String label, int position, boolean active, long usedBy,
+                            String application) {
     }
 
     public record ReferenceData(List<ValueView> channels, List<ValueView> segments, List<ValueView> entities,
@@ -39,7 +41,12 @@ public class ReferenceDataService {
     }
 
     /** {@code active} and {@code position} may be left out: a new value is active and goes last; a changed one keeps them. */
-    public record ValueRequest(String code, String label, Boolean active, Integer position) {
+    /** {@code application}: for a repository, the application it belongs to (left out: kept; empty: none). */
+    public record ValueRequest(String code, String label, Boolean active, Integer position, String application) {
+        public ValueRequest(String code, String label, Boolean active, Integer position) {
+            this(code, label, active, position, null);
+        }
+
     }
 
     private final ReferenceValueRepository values;
@@ -59,7 +66,7 @@ public class ReferenceDataService {
         Map<String, Long> use = use(kind);
         return values.findByKindOrderByPositionAscCodeAsc(kind).stream()
                 .map(v -> new ValueView(v.getId(), v.getKind(), v.getCode(), v.getLabel(), v.getPosition(), v.isActive(),
-                        use.getOrDefault(v.getCode(), 0L)))
+                        use.getOrDefault(v.getCode(), 0L), v.getParentCode()))
                 .toList();
     }
 
@@ -83,7 +90,10 @@ public class ReferenceDataService {
                 case CHANNEL -> values.renameChannel(before, v.getCode());
                 case SEGMENT -> values.renameSegment(before, v.getCode());
                 case ENTITY -> values.renameEntity(before, v.getCode());
-                case APPLICATION -> values.renameApplication(before, v.getCode());
+                case APPLICATION -> {
+                    values.renameApplication(before, v.getCode());
+                    values.renameRepositoriesApplication(before, v.getCode());
+                }
                 case REPOSITORY -> values.renameRepository(before, v.getCode());
             }
         }
@@ -93,6 +103,14 @@ public class ReferenceDataService {
 
     public void delete(ReferenceKind kind, UUID id) {
         ReferenceValue v = require(kind, id);
+        if (kind == ReferenceKind.APPLICATION) {
+            List<String> repos = values.findByKindOrderByPositionAscCodeAsc(ReferenceKind.REPOSITORY).stream()
+                    .filter(r -> v.getCode().equals(r.getParentCode())).map(ReferenceValue::getCode).toList();
+            if (!repos.isEmpty()) {
+                throw ValidationErrors.single("code", v.getCode() + " has the repositor" + (repos.size() == 1 ? "y " : "ies ")
+                        + String.join(", ", repos) + ": move them to another application (or none) first");
+            }
+        }
         long used = use(kind).getOrDefault(v.getCode(), 0L);
         if (used > 0) {
             String what = kind.forEndpoints() ? " endpoint" + (used == 1 ? "" : "s") : " capabilit" + (used == 1 ? "y" : "ies");
@@ -153,7 +171,24 @@ public class ReferenceDataService {
         }
         String label = request == null ? null : ValidationErrors.trimToNull(request.label());
         errors.maxLength("label", label, 200);
+        // A repository's application: an application's code (or none). Left out on a change, it stays.
+        String parent = v.getParentCode();
+        if (v.getKind() == ReferenceKind.REPOSITORY && request != null && request.application() != null) {
+            String wanted = ValidationErrors.trimToNull(request.application());
+            if (wanted == null) parent = null;
+            else {
+                ReferenceValue app = values.findByKindOrderByPositionAscCodeAsc(ReferenceKind.APPLICATION).stream()
+                        .filter(a -> a.getCode().equalsIgnoreCase(wanted)).findFirst().orElse(null);
+                if (app == null) errors.add("application", "there is no application " + wanted);
+                else if (!app.isActive() && !app.getCode().equals(v.getParentCode())) errors.add("application", app.getCode() + " is retired");
+                else parent = app.getCode();
+            }
+        } else if (v.getKind() != ReferenceKind.REPOSITORY && request != null && request.application() != null
+                && !request.application().isBlank()) {
+            errors.add("application", "only a repository belongs to an application");
+        }
         errors.throwIfAny();
+        v.setParentCode(parent);
         v.setCode(code);
         v.setLabel(label);
         if (request.active() != null) v.setActive(request.active());
@@ -174,7 +209,15 @@ public class ReferenceDataService {
 
     private ValueView view(ReferenceValue v) {
         return new ValueView(v.getId(), v.getKind(), v.getCode(), v.getLabel(), v.getPosition(), v.isActive(),
-                use(v.getKind()).getOrDefault(v.getCode(), 0L));
+                use(v.getKind()).getOrDefault(v.getCode(), 0L), v.getParentCode());
+    }
+
+    /** The application a repository belongs to (by the repository's code), or null. */
+    @Transactional(readOnly = true)
+    public String applicationOf(String repositoryCode) {
+        if (repositoryCode == null) return null;
+        return values.findByKindOrderByPositionAscCodeAsc(ReferenceKind.REPOSITORY).stream()
+                .filter(r -> r.getCode().equalsIgnoreCase(repositoryCode)).findFirst().map(ReferenceValue::getParentCode).orElse(null);
     }
 
     private Map<String, Long> use(ReferenceKind kind) {

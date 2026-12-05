@@ -35,6 +35,11 @@ public interface ReferenceValueRepository extends JpaRepository<ReferenceValue, 
     @Query(value = "update endpoint set application = :to where application = :from", nativeQuery = true)
     int renameApplication(String from, String to);
 
+    /** Repositories follow their application's new code. */
+    @Modifying
+    @Query(value = "update reference_value set parent_code = :to where kind = 'REPOSITORY' and parent_code = :from", nativeQuery = true)
+    int renameRepositoriesApplication(String from, String to);
+
     @Modifying
     @Query(value = "update endpoint set repository = :to where repository = :from", nativeQuery = true)
     int renameRepository(String from, String to);

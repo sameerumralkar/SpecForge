@@ -25,8 +25,15 @@ public class ReferenceValue {
     @Column(nullable = false, length = 20)
     private ReferenceKind kind;
 
-    @Column(nullable = false, length = 40)
+    @Column(nullable = false, length = 100)
     private String code;
+
+    /** A repository's application (its code); null for other kinds, and for a repository of no application. */
+    @Column(name = "parent_code", length = 100)
+    private String parentCode;
+
+    public String getParentCode() { return parentCode; }
+    public void setParentCode(String parentCode) { this.parentCode = parentCode; }
 
     @Column(length = 200)
     private String label;

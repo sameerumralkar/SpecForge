@@ -42,8 +42,8 @@ cd frontend && npm install && npm run dev  # UI on http://localhost:5173 (calls 
 Tests:
 
 ```bash
-cd backend && mvn test        # 217 tests; see the notes below
-cd frontend && npm test       # 135 component and unit tests (Vitest + Testing Library)
+cd backend && mvn test        # 218 tests; see the notes below
+cd frontend && npm test       # 138 component and unit tests (Vitest + Testing Library)
 ```
 
 - The PostgreSQL test needs Docker, and is skipped without it.
@@ -516,7 +516,7 @@ All under `/api`. Errors are RFC 9457 problem documents. A `400` lists every pro
 | `GET /admin/audit?limit=` | the audit log, newest first |
 | `GET /reference-data` · `POST /reference-data/{channel\|segment\|entity}` · `PUT/DELETE …/{id}` | the values capabilities are classified by: `{code, label, active, position}`; renaming a code renames it on every capability; a value in use can't be deleted (retire it: `active: false`) |
 | capability `channels`, `segments`, `entities` | several codes each, from the lists above; left out on an update, they stay as they are |
-| `POST /reference-data/{application\|repository}` · `PUT/DELETE …/{id}` | the lists endpoints are assigned from (permission `APPLICATION_ADMIN`); `GET /reference-data` returns them as `applications` and `repositories` |
+| `POST /reference-data/{application\|repository}` · `PUT/DELETE …/{id}` | the lists endpoints are assigned from (permission `APPLICATION_ADMIN`); `GET /reference-data` returns them as `applications` and `repositories`; a repository's `application` (an application's code, `""` for none) links it to one application |
 | endpoint `application`, `repository` | one code each, from those lists; left out (null) on an update, kept; `""` clears it. Also in the export and the endpoints report |
 | `GET /changes?scope=open\|all` · `GET /changes/{id}` · `POST /changes {projectId, kind: UPDATE\|DELETE, title, description}` | four-eyes approval: a change and its working copy (`draftId`); the detail has the diff, item by item |
 | `GET/POST …/{projectId}/flows`, `GET/PUT/DELETE …/flows/{id}`, `POST …/flows/from-capability {capabilityId}` | flows: `{name, description, detail: FULL\|CALLS, steps: [{endpointId, actor, note}]}`, each drawn as one sequence diagram across the APIs (diagram id `flow-<name>`, kind `FLOW`); in the export as `flows` with steps by endpoint name |

@@ -9,10 +9,12 @@ export function ApplicationsTab() {
     <Stack spacing={3}>
       <Typography color="text.secondary">
         Each endpoint can name the application it belongs to and the repository its code lives in, chosen from these lists.
+        A repository can belong to one application: on an endpoint, choosing the application then offers its repositories.
       </Typography>
       <ValueList kind="APPLICATION" title="Application" usedBy="endpoint" values={data.data?.applications ?? []}
         hint="The applications endpoints belong to, e.g. Payments Hub." />
       <ValueList kind="REPOSITORY" title="Repository" usedBy="endpoint" values={data.data?.repositories ?? []}
+        applications={data.data?.applications ?? []}
         hint="Where endpoint code lives, e.g. payments/card-api (project/repository)." />
     </Stack>
   )
