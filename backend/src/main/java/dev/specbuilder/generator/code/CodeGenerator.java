@@ -100,8 +100,37 @@ public class CodeGenerator implements Generator {
                 }
             }
         }
+        files = pruneImports(files);
         files.sort(Comparator.comparing(GeneratedFile::path));
         return new Output(new GenerationResult(files, problems), endpointFiles, manifest.name());
+    }
+
+    /** The files with every Java file's unused imports removed. */
+    private static List<GeneratedFile> pruneImports(List<GeneratedFile> files) {
+        Map<String, Set<String>> packages = new HashMap<>();
+        for (GeneratedFile f : files) {
+            String type = javaType(f.path());
+            if (type == null) continue;
+            int dot = type.lastIndexOf('.');
+            packages.computeIfAbsent(dot < 0 ? "" : type.substring(0, dot), k -> new HashSet<>()).add(type.substring(dot + 1));
+        }
+        List<GeneratedFile> out = new ArrayList<>(files.size());
+        for (GeneratedFile f : files) {
+            out.add(f.path().endsWith(".java")
+                    ? new GeneratedFile(f.path(), JavaImports.prune(f.content(), packages), f.mediaType())
+                    : f);
+        }
+        return out;
+    }
+
+    /** The fully qualified class name of a Java source path under src/main/java or src/test/java, or null. */
+    private static String javaType(String path) {
+        if (!path.endsWith(".java")) return null;
+        for (String root : List.of("src/main/java/", "src/test/java/")) {
+            int at = path.indexOf(root);
+            if (at >= 0) return path.substring(at + root.length(), path.length() - ".java".length()).replace('/', '.');
+        }
+        return null;
     }
 
     private static List<?> items(TargetManifest.FileEntry entry, CodeModel model) {

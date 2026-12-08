@@ -505,7 +505,7 @@ final class DiagramBuilder {
             case TransformConfig t -> items.add(call(self, self, r.name() + ": map " + (current == null ? "" : current + " ") + "to " + payloadName(t.targetPayloadId())));
             case EnrichConfig en -> {
                 String ext = ctx.cast().add("ext:" + en.serviceName(), en.serviceName(), ParticipantType.EXTERNAL, "ext");
-                items.add(call(self, ext, en.httpMethod() + " " + en.url()));
+                items.add(call(self, ext, en.httpMethod() + " " + (en.url() == null ? "?" : en.url())));
                 items.add(reply(ext, self, en.responsePayloadId() == null ? "response" : payloadName(en.responsePayloadId())));
                 if (en.targetField() != null && !en.targetField().isBlank()) {
                     items.add(new Note(self, "put it into " + en.targetField()));
@@ -669,7 +669,7 @@ final class DiagramBuilder {
                     case EnrichConfig en -> {
                         String id = "ext_" + Names.snake(en.serviceName());
                         nodes.putIfAbsent(id, new Node(id, en.serviceName(), NodeType.EXTERNAL));
-                        edges.putIfAbsent("svc>" + id, new Edge("svc", id, en.httpMethod() + " " + en.url()));
+                        edges.putIfAbsent("svc>" + id, new Edge("svc", id, en.httpMethod() + " " + (en.url() == null ? "?" : en.url())));
                     }
                     case PersistConfig p -> {
                         nodes.putIfAbsent("db", new Node("db", "Database", NodeType.DATABASE));

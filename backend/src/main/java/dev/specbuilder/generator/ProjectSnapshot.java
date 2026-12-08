@@ -67,8 +67,17 @@ public record ProjectSnapshot(
      * How the generated value classes look: {@code dtoSuffix} is added to every payload's class name (null for none),
      * {@code dtoPackage} is their package under the base package, {@code dtoStyle} classes or records.
      */
-    public record CodeStyle(String dtoSuffix, String dtoPackage, DtoStyle dtoStyle) {
+    public record CodeStyle(String dtoSuffix, String dtoPackage, DtoStyle dtoStyle, List<String> libraries) {
         public static final CodeStyle DEFAULT = new CodeStyle(null, "dto", DtoStyle.CLASS);
+
+        public CodeStyle {
+            libraries = libraries == null ? List.of() : List.copyOf(libraries);
+        }
+
+        /** Without extra libraries. */
+        public CodeStyle(String dtoSuffix, String dtoPackage, DtoStyle dtoStyle) {
+            this(dtoSuffix, dtoPackage, dtoStyle, List.of());
+        }
 
         public boolean records() {
             return dtoStyle == DtoStyle.RECORD;

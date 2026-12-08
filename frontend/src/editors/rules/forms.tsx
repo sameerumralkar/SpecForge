@@ -140,20 +140,53 @@ export function TransformForm({ config, onChange, err, ctx }: RuleFormProps) {
 
 export function EnrichForm({ config, onChange, err, ctx }: RuleFormProps) {
   const set = (patch: Row) => onChange({ ...config, ...patch })
+  const apis = ctx.apis ?? []
+  const api = apis.find((a) => a.id === config.endpointId)
+  const linkedGone = !!config.endpointId && !api && apis.length > 0
+  const apiResponse = api?.responses.find((r) => r.statusCode.startsWith('2') && r.payloadId)
+  const apiRequest = api?.requestPayloadId ? ctx.payloads.find((p) => p.id === api.requestPayloadId) : undefined
+  const method = api ? api.httpMethod ?? 'GET' : s(config.httpMethod) || 'GET'
+  const sendsBody = ['POST', 'PUT', 'PATCH'].includes(method)
+  const payloadOptions = ctx.payloads.map((p) => ({ value: p.id, label: p.name }))
+  const nameOf = (id: string | null | undefined) => ctx.payloads.find((p) => p.id === id)?.name
+  const chooseApi = (id: string) => {
+    const chosen = apis.find((a) => a.id === id)
+    // A linked API brings its method, path and objects: clear this step's own, so they follow the API.
+    if (chosen) set({ endpointId: id, httpMethod: chosen.httpMethod ?? 'GET', url: null, requestPayloadId: null, responsePayloadId: null })
+    else set({ endpointId: null })
+  }
   return (
     <Stack spacing={2}>
       <Stack direction="row" spacing={2}>
         <TextField label="Service name" placeholder="customer-service" value={s(config.serviceName)} onChange={(e) => set({ serviceName: e.target.value })}
           error={!!err('serviceName')} helperText={err('serviceName') ?? 'Becomes the client name and its base-URL property'} />
-        <SelectInput label="Method" value={s(config.httpMethod)} onChange={(httpMethod) => set({ httpMethod })} sx={{ maxWidth: 130 }}
-          options={['GET', 'POST', 'PUT', 'PATCH', 'DELETE']} />
+        <SelectInput label="API being called" value={linkedGone ? '' : s(config.endpointId)} onChange={chooseApi} sx={{ minWidth: 280 }} displayEmpty
+          options={[{ value: '', label: 'None: give the method and URL' },
+            ...apis.map((a) => ({ value: a.id, label: `${a.name} — ${a.httpMethod} ${a.path}` }))]}
+          error={err('endpointId') ?? (linkedGone ? 'The API this step called was deleted: choose another, or give the URL' : undefined)}
+          helperText="One of this project's APIs: its path, request and response objects are used, and follow its changes" />
       </Stack>
-      <TextField label="URL" placeholder="/customers/{customerId}" value={s(config.url)} onChange={(e) => set({ url: e.target.value })}
-        slotProps={{ htmlInput: { style: { fontFamily: mono.fontFamily } } }}
-        error={!!err('url')} helperText={err('url') ?? 'Relative to the service base URL; {field} inserts a value'} />
       <Stack direction="row" spacing={2}>
-        <SelectInput label="Response payload (optional)" value={s(config.responsePayloadId)} onChange={(id) => set({ responsePayloadId: id || null })}
-          options={[{ value: '', label: 'None' }, ...ctx.payloads.map((p) => ({ value: p.id, label: p.name }))]} />
+        <SelectInput label="Method" value={method} onChange={(httpMethod) => set({ httpMethod })} sx={{ maxWidth: 130 }}
+          options={['GET', 'POST', 'PUT', 'PATCH', 'DELETE']} helperText={api ? 'From the API' : undefined} />
+        <TextField label={api ? 'URL (optional)' : 'URL'} placeholder={api?.path ?? '/customers/{customerId}'} value={s(config.url)}
+          onChange={(e) => set({ url: e.target.value })} sx={{ flex: 1 }}
+          slotProps={{ htmlInput: { style: { fontFamily: mono.fontFamily } } }}
+          error={!!err('url')} helperText={err('url') ?? (api
+            ? `Leave empty to call ${api.path}; give a full URL to call it elsewhere`
+            : 'Relative to the service base URL; {field} inserts a value')} />
+      </Stack>
+      <Stack direction="row" spacing={2}>
+        {sendsBody && (
+          <SelectInput label="Request object (sent)" value={s(config.requestPayloadId)} onChange={(id) => set({ requestPayloadId: id || null })} displayEmpty
+            options={[{ value: '', label: apiRequest ? `The API's request (${apiRequest.name})` : 'The current object, as it is' }, ...payloadOptions]}
+            helperText={config.requestPayloadId || apiRequest
+              ? `Built from ${ctx.current?.name ?? 'the current object'}, field by field (same names)`
+              : undefined} />
+        )}
+        <SelectInput label="Response object" value={s(config.responsePayloadId)} onChange={(id) => set({ responsePayloadId: id || null })} displayEmpty
+          options={[{ value: '', label: apiResponse ? `The API's response (${apiResponse.payloadName ?? nameOf(apiResponse.payloadId)})` : 'None (plain text)' },
+            ...payloadOptions]} />
         <FieldPathInput label="Store result in field" value={s(config.targetField)} onChange={(targetField) => set({ targetField })}
           options={pathOptions(ctx.current, { ...ctx, parameters: [] }, (t) => t === 'OBJECT')} error={err('targetField')} />
       </Stack>

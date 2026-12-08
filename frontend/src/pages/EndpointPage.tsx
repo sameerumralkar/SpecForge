@@ -23,8 +23,9 @@ import { useDraft } from '../lib/useDraft'
 import { UnsavedChangesGuard } from '../components/UnsavedChangesGuard'
 import { syncPathParams } from '../lib/paths'
 import { DiagramPanel } from '../components/DiagramPanel'
+import { DependenciesPanel } from '../components/dependencies/DependenciesPanel'
 
-const TABS = ['definition', 'io', 'rules', 'implementation', 'diagrams'] as const
+const TABS = ['definition', 'io', 'rules', 'dependencies', 'implementation', 'diagrams'] as const
 type TabId = (typeof TABS)[number]
 
 /** Which tab shows the field a server error is about, so that tab can be flagged. */
@@ -84,6 +85,13 @@ function EndpointEditor({ endpoint, endpoints, payloads, project }: {
     }
   }
 
+  /** The endpoint was changed on the server (e.g. responses added from its dependencies): take that as the saved state. */
+  const reload = async () => {
+    const fresh = (await api.endpoints(project.id)).find((e) => e.id === endpoint.id)
+    if (fresh) saved(toEndpointRequest(fresh))
+    await refresh(project.id)
+  }
+
   const duplicate = async () => {
     const copy = await api.duplicateEndpoint(project.id, endpoint.id)
     await refresh(project.id)
@@ -129,11 +137,12 @@ function EndpointEditor({ endpoint, endpoints, payloads, project }: {
           <Tab value="definition" label={label('definition', 'Definition')} />
           <Tab value="io" label={label('io', 'Request / Response')} />
           <Tab value="rules" label={`Processing rules (${endpoint.ruleCount})`} />
+          <Tab value="dependencies" label="Dependencies" />
           <Tab value="implementation" label={label('implementation', 'Implementation')} />
           <Tab value="diagrams" label="Diagrams" />
         </Tabs>
       </Box>
-      <Box sx={{ p: 3, maxWidth: tab === 'rules' || tab === 'diagrams' ? undefined : tab === 'io' ? 1400 : 1100 }}>
+      <Box sx={{ p: 3, maxWidth: tab === 'rules' || tab === 'diagrams' ? undefined : tab === 'io' || tab === 'dependencies' ? 1400 : 1100 }}>
         {tab !== 'rules' && <ErrorSummary error={error} />}
         {tab === 'definition' && (
           <Stack spacing={3}>
@@ -151,6 +160,9 @@ function EndpointEditor({ endpoint, endpoints, payloads, project }: {
         )}
         {tab === 'rules' && (
           <RulesEditor projectId={project.id} endpointId={endpoint.id} payloads={payloads} parameters={endpoint.parameters} endpointDirty={dirty} />
+        )}
+        {tab === 'dependencies' && (
+          <DependenciesPanel projectId={project.id} endpointId={endpoint.id} endpointDirty={dirty} onEndpointChanged={reload} />
         )}
         {tab === 'diagrams' && (
           <Box sx={{ height: 'calc(100vh - 230px)', minHeight: 480, display: 'flex', flexDirection: 'column', border: 1, borderColor: 'divider', borderRadius: 1, overflow: 'hidden', bgcolor: 'background.paper' }}>

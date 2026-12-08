@@ -96,7 +96,7 @@ public class CodeService {
     }
 
     /** Rule-chain warnings would generate code that doesn't line up, so they block generation. */
-    private List<Problem> ruleProblems(ProjectSnapshot project) {
+    public List<Problem> ruleProblems(ProjectSnapshot project) {
         List<Problem> problems = new ArrayList<>();
         for (ProjectSnapshot.EndpointSnapshot e : project.endpoints()) {
             RuleChainView chain = rules.chain(project.id(), e.id());

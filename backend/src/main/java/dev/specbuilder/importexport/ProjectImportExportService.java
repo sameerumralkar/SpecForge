@@ -89,19 +89,25 @@ public class ProjectImportExportService {
                         e.security(), e.channel(), e.operation(), e.protocol(), e.messagePayloadName(),
                         rules.chain(projectId, e.id()).rules().stream()
                                 .map(r -> new RuleData(r.type(), r.name(), r.condition(),
-                                        codeIdsToCodes(idsToNames(r.config(), names), codeNames), codes(r.errorCodeIds(), codeNames))).toList(), e.application(), e.repository()))
+                                        codeIdsToCodes(endpointIdToName(idsToNames(r.config(), names), endpointNames), codeNames), codes(r.errorCodeIds(), codeNames))).toList(), e.application(), e.repository()))
                 .toList();
 
         return new ProjectExport(ProjectExport.FORMAT, ProjectExport.VERSION,
                 new ProjectData(p.name(), p.basePackage(), p.version(), p.description(), p.defaultImplementationStyle(),
                         p.allowCircularReferences(), p.dtoSuffix(), p.dtoPackage().equals("dto") ? null : p.dtoPackage(),
-                        p.dtoStyle() == dev.specbuilder.domain.DtoStyle.CLASS ? null : p.dtoStyle()),
+                        p.dtoStyle() == dev.specbuilder.domain.DtoStyle.CLASS ? null : p.dtoStyle(), libraryData(projectId)),
                 payloadData, endpointData,
                 codeViews.stream().map(c -> new ErrorCodeData(c.code(), c.message(), c.httpStatus(), c.category(), c.description())).toList(),
                 fieldInventory.isEmpty() ? null : fieldInventory,
                 levels.equals(CapabilityService.DEFAULT_LEVELS) ? null : levels,
                 capabilityTree.isEmpty() ? null : capabilityTree,
                 flowData(projectId), databaseData(projectId));
+    }
+
+    /** The libraries added to the generated code, or null for none. */
+    private List<String> libraryData(UUID projectId) {
+        List<String> libraries = projectRepository.findById(projectId).map(dev.specbuilder.domain.Project::getCodeLibraries).orElse(List.of());
+        return libraries.isEmpty() ? null : List.copyOf(libraries);
     }
 
     /** The design, or null when there is none and the database is the default. */
@@ -216,6 +222,42 @@ public class ProjectImportExportService {
         return id;
     }
 
+    /** An enrich step's "endpointId": "&lt;uuid&gt;" → "endpoint": "getCustomer" (the API it calls). */
+    private static JsonNode endpointIdToName(JsonNode config, Map<UUID, String> endpointNames) {
+        if (config == null || !config.has("endpointId")) return config;
+        ObjectNode out = JSON.createObjectNode();
+        for (Map.Entry<String, JsonNode> e : config.properties()) {
+            if (e.getKey().equals("endpointId")) {
+                out.put("endpoint", e.getValue().isString() ? endpointNames.get(UUID.fromString(e.getValue().asString())) : null);
+            } else {
+                out.set(e.getKey(), e.getValue());
+            }
+        }
+        return out;
+    }
+
+    /** "endpoint": "getCustomer" → "endpointId": "&lt;uuid&gt;". */
+    private static JsonNode endpointNameToId(JsonNode config, Map<String, UUID> endpointIds, String at) {
+        if (config == null || !config.isObject() || !config.has("endpoint")) return config;
+        ObjectNode out = JSON.createObjectNode();
+        for (Map.Entry<String, JsonNode> e : config.properties()) {
+            if (e.getKey().equals("endpoint")) {
+                if (e.getValue().isNull()) {
+                    out.putNull("endpointId");
+                    continue;
+                }
+                UUID id = endpointIds.get(e.getValue().asString());
+                if (id == null) {
+                    throw ValidationErrors.single(at + ".endpoint", "refers to endpoint '" + e.getValue().asString() + "', which is not in the file");
+                }
+                out.put("endpointId", id.toString());
+            } else {
+                out.set(e.getKey(), e.getValue());
+            }
+        }
+        return out;
+    }
+
     /** "targetPayloadId": "&lt;uuid&gt;" → "targetPayload": "Order". */
     private static JsonNode idsToNames(JsonNode config, Map<UUID, String> names) {
         ObjectNode out = JSON.createObjectNode();
@@ -280,6 +322,15 @@ public class ProjectImportExportService {
     }
 
     private void fill(UUID projectId, ProjectExport data) {
+        List<String> libraries = data.project() == null || data.project().libraries() == null ? List.of() : data.project().libraries();
+        dev.specbuilder.validation.ValidationErrors libraryErrors = new dev.specbuilder.validation.ValidationErrors();
+        List<String> cleanLibraries = dev.specbuilder.generator.code.CodeLibraries.clean(libraries, libraryErrors);
+        prefixed("project", () -> {
+            libraryErrors.throwIfAny();
+            return null;
+        });
+        projectRepository.findById(projectId).ifPresent(pr -> pr.setCodeLibraries(cleanLibraries));
+
         List<ErrorCodeData> codeData = data.errorCodes() == null ? List.of() : data.errorCodes();
         Map<String, UUID> codeIds = new HashMap<>();
         for (int i = 0; i < codeData.size(); i++) {
@@ -327,6 +378,9 @@ public class ProjectImportExportService {
         }
 
         List<EndpointData> endpointData = data.endpoints() == null ? List.of() : data.endpoints();
+        // Endpoints first, then their rules: a rule may call another endpoint of the file.
+        Map<String, UUID> createdEndpoints = new HashMap<>();
+        List<UUID> endpointIdsInOrder = new ArrayList<>();
         for (int i = 0; i < endpointData.size(); i++) {
             EndpointData e = endpointData.get(i);
             String at = "endpoints[" + i + "]";
@@ -340,12 +394,20 @@ public class ProjectImportExportService {
                     e.implementationStyle(), e.parameters(), e.httpMethod(), e.path(), ref(ids, e.requestPayload(), at + ".requestPayload"),
                     responses, e.security(), e.channel(), e.operation(), e.protocol(), ref(ids, e.messagePayload(), at + ".messagePayload"),
                     e.application(), e.repository());
-            UUID endpointId = prefixed(at, () -> endpoints.create(projectId, request)).id();
+            UUID createdId = prefixed(at, () -> endpoints.create(projectId, request)).id();
+            createdEndpoints.put(e.name(), createdId);
+            endpointIdsInOrder.add(createdId);
+        }
+        for (int i = 0; i < endpointData.size(); i++) {
+            EndpointData e = endpointData.get(i);
+            String at = "endpoints[" + i + "]";
+            UUID endpointId = endpointIdsInOrder.get(i);
             List<RuleData> ruleData = e.rules() == null ? List.of() : e.rules();
             for (int j = 0; j < ruleData.size(); j++) {
                 RuleData r = ruleData.get(j);
                 String ruleAt = at + ".rules[" + j + "]";
-                JsonNode config = codesToCodeIds(namesToIds(r.config(), ids, ruleAt + ".config"), codeIds, ruleAt + ".config");
+                JsonNode config = codesToCodeIds(endpointNameToId(namesToIds(r.config(), ids, ruleAt + ".config"), createdEndpoints,
+                        ruleAt + ".config"), codeIds, ruleAt + ".config");
                 List<UUID> ruleCodes = codeRefs(codeIds, r.errorCodes(), ruleAt + ".errorCodes");
                 prefixed(ruleAt, () -> rules.create(projectId, endpointId, new RuleRequest(r.type(), r.name(), r.condition(), config, null, ruleCodes)));
             }

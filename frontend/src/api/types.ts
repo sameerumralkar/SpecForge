@@ -870,3 +870,82 @@ export interface DatabaseDesign {
   views: DbView[]
   problems: DbProblem[]
 }
+
+// ---- endpoint dependencies and code libraries
+
+/** An object an endpoint needs; {@code usedAs} says why, e.g. "request body", "inside Order (items)". */
+export interface ObjectDependency {
+  id: string
+  name: string
+  role: string | null
+  fromLibrary: boolean
+  fieldCount: number
+  usedAs: string[]
+}
+
+export interface ErrorCodeDependency {
+  id: string
+  code: string
+  status: number
+  message: string
+  usedAs: string[]
+}
+
+/** A call an enrich step makes; endpointId/endpointName: the API it is linked to, if any. */
+export interface ServiceDependency {
+  step: string
+  serviceName: string
+  httpMethod: string
+  url: string | null
+  endpointId: string | null
+  endpointName: string | null
+  requestObject: string | null
+  responseObject: string | null
+  targetField: string | null
+  clientClass: string | null
+}
+
+/** fix: where it is fixed: "io", "rules", "error-responses" (automatic), or null. */
+export interface DependencyIssue {
+  severity: 'ERROR' | 'WARNING' | 'INFO'
+  message: string
+  fix: 'io' | 'rules' | 'error-responses' | null
+}
+
+export interface RequiredLibrary {
+  coordinates: string
+  reason: string
+}
+
+export interface EndpointDependencies {
+  endpointId: string
+  endpointName: string
+  objects: ObjectDependency[]
+  errorCodes: ErrorCodeDependency[]
+  services: ServiceDependency[]
+  libraries: RequiredLibrary[]
+  missingErrorStatuses: string[]
+  codeReady: boolean
+  issues: DependencyIssue[]
+}
+
+export interface MavenDependency {
+  groupId: string
+  artifactId: string
+  version: string | null
+  scope: string | null
+}
+
+export interface CodeLibrary {
+  key: string
+  label: string
+  description: string
+  dependencies: MavenDependency[]
+}
+
+/** chosen: catalogue keys or Maven coordinates the project adds; required: everything the generated pom has, and why. */
+export interface CodeLibrariesView {
+  chosen: string[]
+  catalog: CodeLibrary[]
+  required: RequiredLibrary[]
+}

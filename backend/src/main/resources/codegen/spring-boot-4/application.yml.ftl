@@ -17,6 +17,12 @@ spring:
     enabled: false
 </#if>
 </#if>
+<#if model.libraries.cache>
+  cache:
+    # The enrich steps' GET calls (see the client classes).
+    caffeine:
+      spec: maximumSize=10000,expireAfterWrite=10m
+</#if>
 <#if features.kafka>
   kafka:
     bootstrap-servers: localhost:9092
@@ -29,6 +35,20 @@ spring:
   rabbitmq:
     host: localhost
     port: 5672
+</#if>
+<#if model.libraries.actuator>
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+</#if>
+<#if model.libraries.openApiUi>
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
 </#if>
 <#if features.clients>
 
@@ -44,6 +64,10 @@ clients:
 camel:
   main:
     name: ${project.artifactId}
+  # A route whose broker is not reachable yet keeps retrying in the background instead of stopping the application.
+  routecontroller:
+    enabled: true
+    back-off-delay: 5000
 </#if>
 <#if features.jpa && model.database??>
 

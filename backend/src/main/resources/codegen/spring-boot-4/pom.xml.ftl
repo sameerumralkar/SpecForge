@@ -29,6 +29,9 @@
 <#if features.retry>
         <resilience4j.version>${target.resilience4jVersion}</resilience4j.version>
 </#if>
+<#if model.libraries.openApiUi>
+        <springdoc.version>${target.springdocVersion}</springdoc.version>
+</#if>
     </properties>
 <#if features.camel>
 
@@ -152,6 +155,22 @@
             <artifactId>resilience4j-retry</artifactId>
             <version>${r"${resilience4j.version}"}</version>
         </dependency>
+</#if>
+<#if model.libraries.dependencies?has_content>
+
+        <!-- Libraries chosen for this project (Output → Libraries). -->
+<#list model.libraries.dependencies as d>
+        <dependency>
+            <groupId>${d.groupId}</groupId>
+            <artifactId>${d.artifactId}</artifactId>
+<#if d.version??>
+            <version>${d.version}</version>
+</#if>
+<#if d.scope??>
+            <scope>${d.scope}</scope>
+</#if>
+        </dependency>
+</#list>
 </#if>
 
         <dependency>

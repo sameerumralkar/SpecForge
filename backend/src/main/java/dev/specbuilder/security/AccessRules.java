@@ -93,6 +93,7 @@ public final class AccessRules {
         rule("POST", "/api/projects/import/**", Need.of(Feature.PROJECT_CREATE));
         rule("POST", "/api/projects/samples/**", Need.of(Feature.PROJECT_CREATE));
         rule("PUT", "/api/projects/{id}", Need.of(Feature.PROJECT_SETTINGS));
+        rule(W, "/api/projects/{id}/code-libraries", Need.of(Feature.PROJECT_SETTINGS));
         rule("DELETE", "/api/projects/{id}", Need.of(Feature.PROJECT_DELETE));
 
         rule("GET", "/api/**", Need.of(Feature.PROJECT_VIEW));

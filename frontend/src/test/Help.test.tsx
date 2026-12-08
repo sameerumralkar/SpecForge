@@ -115,7 +115,7 @@ describe('Context help', () => {
 
   it('has a help page for every screen', () => {
     for (const id of ['home', 'overview', 'capabilities', 'fields', 'inventory', 'errors', 'spec', 'code', 'diagrams', 'payload',
-      'endpoint-definition', 'endpoint-io', 'endpoint-rules', 'endpoint-implementation', 'endpoint-diagrams']) {
+      'endpoint-definition', 'endpoint-io', 'endpoint-rules', 'endpoint-dependencies', 'endpoint-implementation', 'endpoint-diagrams']) {
       expect(screenHelp(id), id).toBeDefined()
     }
   })

@@ -127,6 +127,10 @@ public final class RuleChainAnalyzer {
     }
 
     private void enrich(EnrichConfig c, Payload in) {
+        if (c.url() == null) {
+            warn("the API it calls no longer exists; choose another API or give the URL");
+            return;
+        }
         Matcher placeholder = URL_PLACEHOLDER.matcher(c.url());
         while (placeholder.find()) {
             String path = placeholder.group(1);

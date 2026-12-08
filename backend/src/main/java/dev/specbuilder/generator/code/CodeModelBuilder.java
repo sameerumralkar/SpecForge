@@ -126,7 +126,9 @@ final class CodeModelBuilder {
         checkClassNames(dtos, groups, routes, entities, clients, info);
 
         boolean camel = !routes.isEmpty() || groups.stream().anyMatch(Group::usesCamel);
-        Features features = new Features(!entities.isEmpty(), !mapperMethods.isEmpty(), retry, !clients.isEmpty(), camel,
+        List<String> chosen = project.codeStyle().libraries();
+        Features features = new Features(!entities.isEmpty(), !mapperMethods.isEmpty() || chosen.contains("mapstruct"),
+                retry || chosen.contains("resilience4j"), !clients.isEmpty(), camel,
                 springKafka, springJms, springAmqp, camelKafka, camelJms, camelAmqp,
                 springKafka || springJms || springAmqp,
                 springKafka || camelKafka, springJms || camelJms, springAmqp || camelAmqp);
@@ -139,8 +141,42 @@ final class CodeModelBuilder {
         Map<String, String> newDto = new TreeMap<>();
         dtos.forEach(d -> newDto.put(d.className(), "new " + d.className() + "("
                 + (d.record() ? String.join(", ", Collections.nCopies(d.fields().size(), "null")) : "") + ")"));
+        CodeModel.Database database = database(info);
         return new CodeModel(info, features, dtos, groups, routes, entities, clients, List.copyOf(mapperMethods.values()),
-                todos.stream().distinct().toList(), catalog, newDto, database(info));
+                todos.stream().distinct().toList(), catalog, newDto, database, libraries(chosen, features, database));
+    }
+
+    /** The libraries the project added; MapStruct and Resilience4j are switched on through the features instead. */
+    private static CodeModel.Libraries libraries(List<String> chosen, Features f, CodeModel.Database db) {
+        // What the pom has anyway: a library entered again by hand is not added twice.
+        Set<String> inPom = new HashSet<>(List.of("org.springframework.boot:spring-boot-starter-webmvc",
+                "org.springframework.boot:spring-boot-starter-validation", "org.springframework.boot:spring-boot-starter-jackson",
+                "org.springframework.boot:spring-boot-starter-test"));
+        if (f.jpa()) inPom.addAll(List.of("org.springframework.boot:spring-boot-starter-data-jpa", "com.h2database:h2"));
+        if (f.springKafka()) inPom.add("org.springframework.boot:spring-boot-starter-kafka");
+        if (f.jms()) inPom.add("org.springframework.boot:spring-boot-starter-artemis");
+        if (f.amqp()) inPom.add("org.springframework.boot:spring-boot-starter-amqp");
+        if (f.mapstruct()) inPom.add("org.mapstruct:mapstruct");
+        if (f.retry()) inPom.add("io.github.resilience4j:resilience4j-retry");
+        if (f.camel()) inPom.addAll(List.of("org.apache.camel.springboot:camel-spring-boot-starter", "org.apache.camel.springboot:camel-direct-starter",
+                "org.apache.camel.springboot:camel-bean-starter", "org.apache.camel.springboot:camel-bean-validator-starter"));
+        if (f.camelKafka()) inPom.add("org.apache.camel.springboot:camel-kafka-starter");
+        if (f.camelJms()) inPom.add("org.apache.camel.springboot:camel-jms-starter");
+        if (f.camelAmqp()) inPom.add("org.apache.camel.springboot:camel-spring-rabbitmq-starter");
+        if (db != null && f.jpa()) inPom.addAll(List.of("org.springframework.boot:spring-boot-starter-flyway",
+                "org.flywaydb:" + db.flywayModule(), db.driverGroupId() + ":" + db.driverArtifactId()));
+        List<CodeLibraries.MavenDependency> deps = new ArrayList<>();
+        for (String entry : chosen) {
+            if (CodeLibraries.isCoordinates(entry)) {
+                CodeLibraries.MavenDependency d = CodeLibraries.parse(entry);
+                if (deps.stream().noneMatch(x -> x.groupId().equals(d.groupId()) && x.artifactId().equals(d.artifactId()))) deps.add(d);
+            } else if (!entry.equals("mapstruct") && !entry.equals("resilience4j")) {
+                CodeLibraries.Library library = CodeLibraries.library(entry);
+                if (library != null) deps.addAll(library.dependencies());
+            }
+        }
+        deps.removeIf(d -> inPom.contains(d.groupId() + ":" + d.artifactId()));
+        return new CodeModel.Libraries(chosen.contains("cache"), chosen.contains("actuator"), chosen.contains("openapi-ui"), List.copyOf(deps));
     }
 
     /** The designed database, for the migration and its profile; null without a design. */
@@ -886,7 +922,10 @@ final class CodeModelBuilder {
         String clientMethod = clientMethodNames.claim(Names.camel(ctx.e().name() + " " + r.name()));
         List<String> uriParams = new ArrayList<>();
         List<String> callArgs = new ArrayList<>();
-        Matcher m = Pattern.compile("\\{([A-Za-z_][A-Za-z0-9_.\\[\\]]*)}").matcher(en.url());
+        if (en.url() == null) {
+            error(ctx.where(r), "the API it calls no longer exists; choose another API or give the URL");
+        }
+        Matcher m = Pattern.compile("\\{([A-Za-z_][A-Za-z0-9_.\\[\\]]*)}").matcher(en.url() == null ? "/" : en.url());
         StringBuilder uri = new StringBuilder();
         while (m.find()) {
             String paramName = Names.camel(m.group(1));
@@ -896,11 +935,25 @@ final class CodeModelBuilder {
         }
         m.appendTail(uri);
         boolean hasBody = en.httpMethod() == HttpMethod.POST || en.httpMethod() == HttpMethod.PUT || en.httpMethod() == HttpMethod.PATCH;
+        String bodyType = "Object";
         if (hasBody) {
-            callArgs.add("current");
+            String requestType = en.requestPayloadId() == null ? null : payloadName(en.requestPayloadId());
+            if (requestType == null || requestType.equals(inType)) {
+                callArgs.add("current");
+                if (requestType != null) bodyType = requestType;
+            } else if (inType.equals("Object")) {
+                callArgs.add("null");
+                bodyType = requestType;
+                todos.add(ctx.e().name() + ": build the " + requestType + " that step '" + r.name() + "' sends to " + en.serviceName() + ".");
+            } else {
+                // The request object is built from the current payload, field by field (by name).
+                callArgs.add("dtoMapper." + autoMapper(inType + "To" + requestType, inType, requestType) + "(current)");
+                bodyType = requestType;
+            }
         }
         String resultType = en.responsePayloadId() == null ? "String" : payloadName(en.responsePayloadId());
-        client.methods.add(new ClientMethod(clientMethod, en.httpMethod().name(), Names.literal(uri.toString()), uriParams, hasBody, resultType));
+        client.methods.add(new ClientMethod(clientMethod, en.httpMethod().name(), Names.literal(uri.toString()), uriParams, hasBody, resultType,
+                bodyType));
 
         String assignment = en.targetField() == null || en.targetField().isBlank()
                 ? "// TODO: use the " + resultType + " returned by " + en.serviceName()
@@ -1149,7 +1202,8 @@ final class CodeModelBuilder {
         List<Dependency> deps = new ArrayList<>();
         deps.add(new Dependency("JsonMapper", "json"));
         if (steps.stream().anyMatch(s -> s.data() instanceof TransformData t && t.mapperMethod() != null)
-                || steps.stream().anyMatch(s -> s.data() instanceof PublishData p && p.convertMethod() != null)) {
+                || steps.stream().anyMatch(s -> s.data() instanceof PublishData p && p.convertMethod() != null)
+                || steps.stream().anyMatch(s -> s.data() instanceof EnrichData en && en.callArgs().contains("dtoMapper."))) {
             deps.add(new Dependency("DtoMapper", "dtoMapper"));
         }
         steps.stream().map(Step::data).filter(d -> d instanceof PersistData).map(d -> (PersistData) d)
@@ -1253,6 +1307,7 @@ final class CodeModelBuilder {
         deps.add(new Dependency("JsonMapper", "json"));
         List<Step> steps = impl.stream().flatMap(e -> e.impl().steps().stream()).toList();
         boolean usesMapper = steps.stream().anyMatch(s -> s.data() instanceof TransformData)
+                || steps.stream().anyMatch(s -> s.data() instanceof EnrichData en && en.callArgs().contains("dtoMapper."))
                 || steps.stream().anyMatch(s -> s.data() instanceof PublishData p && p.convertMethod() != null)
                 || impl.stream().anyMatch(e -> e.impl().lines().stream().anyMatch(l -> l.contains("dtoMapper.")));
         if (usesMapper) deps.add(new Dependency("DtoMapper", "dtoMapper"));

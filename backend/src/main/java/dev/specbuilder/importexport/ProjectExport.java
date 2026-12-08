@@ -75,13 +75,22 @@ public record ProjectExport(String format, Integer version, ProjectData project,
     public static final String FORMAT = "spec-builder/project";
     public static final int VERSION = 1;
 
-    /** {@code dtoSuffix}, {@code dtoPackage} and {@code dtoStyle}: how the generated value classes look (left out: the defaults). */
+    /**
+     * {@code dtoSuffix}, {@code dtoPackage} and {@code dtoStyle}: how the generated value classes look (left out: the defaults).
+     * {@code libraries}: libraries added to the generated code, catalogue keys or Maven coordinates (left out: none).
+     */
     public record ProjectData(String name, String basePackage, String version, String description,
                               ImplementationStyle defaultImplementationStyle, Boolean allowCircularReferences,
-                              String dtoSuffix, String dtoPackage, dev.specbuilder.domain.DtoStyle dtoStyle) {
+                              String dtoSuffix, String dtoPackage, dev.specbuilder.domain.DtoStyle dtoStyle, List<String> libraries) {
         public ProjectData(String name, String basePackage, String version, String description,
                            ImplementationStyle defaultImplementationStyle, Boolean allowCircularReferences) {
-            this(name, basePackage, version, description, defaultImplementationStyle, allowCircularReferences, null, null, null);
+            this(name, basePackage, version, description, defaultImplementationStyle, allowCircularReferences, null, null, null, null);
+        }
+
+        public ProjectData(String name, String basePackage, String version, String description,
+                           ImplementationStyle defaultImplementationStyle, Boolean allowCircularReferences,
+                           String dtoSuffix, String dtoPackage, dev.specbuilder.domain.DtoStyle dtoStyle) {
+            this(name, basePackage, version, description, defaultImplementationStyle, allowCircularReferences, dtoSuffix, dtoPackage, dtoStyle, null);
         }
     }
 

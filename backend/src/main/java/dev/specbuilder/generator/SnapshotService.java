@@ -52,13 +52,16 @@ public class SnapshotService {
                 .sorted(Comparator.comparing(Payload::getName))
                 .map(x -> payload(x, codeOf))
                 .toList();
-        List<EndpointSnapshot> endpointSnapshots = endpoints.findByProjectId(projectId).stream()
+        List<Endpoint> all = endpoints.findByProjectId(projectId);
+        Map<UUID, Endpoint> byId = new HashMap<>();
+        all.forEach(e -> byId.put(e.getId(), e));
+        List<EndpointSnapshot> endpointSnapshots = all.stream()
                 .sorted(Comparator.comparing(Endpoint::getName))
-                .map(e -> endpoint(e, codeOf))
+                .map(e -> endpoint(e, codeOf, byId))
                 .toList();
         return new ProjectSnapshot(p.getId(), p.getName(), p.getBasePackage(), p.getVersion(), p.getDescription(),
                 p.getDefaultImplementationStyle(), payloadSnapshots, endpointSnapshots, codes,
-                new ProjectSnapshot.CodeStyle(p.getDtoSuffix(), p.getDtoPackage(), p.getDtoStyle()), flows(projectId), database(p));
+                new ProjectSnapshot.CodeStyle(p.getDtoSuffix(), p.getDtoPackage(), p.getDtoStyle(), p.getCodeLibraries()), flows(projectId), database(p));
     }
 
     private List<ProjectSnapshot.FlowSnapshot> flows(UUID projectId) {
@@ -92,15 +95,27 @@ public class SnapshotService {
                         codes(f.getErrorCodeIds(), codeOf))).toList());
     }
 
-    private EndpointSnapshot endpoint(Endpoint e, Map<UUID, String> codeOf) {
+    private EndpointSnapshot endpoint(Endpoint e, Map<UUID, String> codeOf, Map<UUID, Endpoint> byId) {
         return new EndpointSnapshot(e.getId(), e.getKind(), e.getName(), e.getSummary(), e.getDescription(), List.copyOf(e.getTags()),
                 e.effectiveImplementationStyle(),
                 e.getParameters().stream().map(x -> new ParameterSnapshot(x.getName(), x.getLocation(), x.getType(), x.isRequired(), x.getDescription())).toList(),
                 e.getHttpMethod(), e.getPath(), name(e.getRequestPayload()),
                 e.getResponses().stream().map(r -> new ResponseSnapshot(r.getStatusCode(), r.getDescription(), name(r.getPayload()))).toList(),
                 List.copyOf(e.getSecurity()), e.getChannel(), e.getAsyncOperation(), e.getProtocol(), name(e.getMessagePayload()),
-                e.getRules().stream().map(r -> new RuleSnapshot(r.getType(), r.getName(), r.getCondition(), codec.read(r.getType(), r.getConfig()),
+                e.getRules().stream().map(r -> new RuleSnapshot(r.getType(), r.getName(), r.getCondition(), resolve(codec.read(r.getType(), r.getConfig()), byId),
                         codes(r.getErrorCodeIds(), codeOf))).toList());
+    }
+
+    /** An enrich step that calls one of the project's APIs gets that API's method, path, request and response objects. */
+    public static dev.specbuilder.domain.rule.RuleConfig resolve(dev.specbuilder.domain.rule.RuleConfig config, Map<UUID, Endpoint> byId) {
+        if (!(config instanceof dev.specbuilder.domain.rule.EnrichConfig en) || en.endpointId() == null) return config;
+        Endpoint api = byId.get(en.endpointId());
+        if (api == null || api.getHttpMethod() == null) return config;
+        UUID response = api.getResponses().stream()
+                .filter(r -> r.getStatusCode() != null && r.getStatusCode().startsWith("2") && r.getPayload() != null)
+                .map(r -> r.getPayload().getId()).findFirst().orElse(null);
+        UUID request = api.getRequestPayload() == null ? null : api.getRequestPayload().getId();
+        return en.resolvedWith(api.getHttpMethod(), api.getPath(), request, response);
     }
 
     private static String name(Payload p) {

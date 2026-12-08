@@ -280,6 +280,35 @@ Each is optional: choose **None** to leave it empty.
 - **Endpoints** (the list) has Application and Repository columns, which you can sort, filter and download.
 - They are part of the project export, and copying an endpoint keeps them.
 
+### Dependencies and the bundle
+
+The endpoint's **Dependencies** tab resolves everything the endpoint needs, so you can see it in one place
+and take it with you:
+
+- **Objects.** The request and response objects, every object inside them, and the objects its steps use.
+  Each object says why the endpoint needs it: *request body*, *response 201*, *inside Order (items)*,
+  *step 'Enrich customer' (answer of customer-service)*. Objects that come from the shared library are marked.
+- **Error codes.** The codes linked to those objects' fields and to its steps, with their status.
+- **Services it calls.** Each Enrich step: the service, the call, the API it is linked to, and the objects it
+  sends and gets back (see [Enrich from another API](#enrich-from-another-api)).
+- **Libraries of its code.** Every library its generated code needs, and why.
+- **Things to check.** What is missing: a POST without a request object, no success response, an Enrich step
+  without a response object, or error codes whose status the responses don't list. Each comes with a button
+  that opens the tab where it is fixed. **Add the responses** adds the missing error responses for you,
+  described by the codes. Save your own changes to the endpoint first.
+
+**Download with dependencies** downloads a zip of this endpoint alone, with everything it depends on:
+
+| In the zip | What it is |
+|---|---|
+| `README.md` | The list above, in plain text |
+| `spec/` | The OpenAPI (or AsyncAPI) description of this endpoint only |
+| `schemas/` | One JSON Schema per object, complete on its own: the objects inside it are in its `$defs` |
+| `dependencies.json` | The same list, for tools |
+| `code/<name>/` | A Spring Boot project with this endpoint's code only (untick **Include code** to leave it out) |
+
+The code is left out while generating it has errors; the README says so.
+
 ### Implementation styles
 
 | Style | Generated as | Use it when |
@@ -310,6 +339,23 @@ fixed.
 
 Field paths use dots for nested objects and `[]` for list items: `payer.accountId`, `items[].quantity`.
 A single name can also be one of the endpoint's parameters, such as `orderId`.
+
+### Enrich from another API
+
+An **Enrich** step calls another service and stores its answer in a field of the current object. You can
+describe the call yourself (method, URL, response object), or pick **API being called**: one of this
+project's REST APIs, such as `lookupCustomer — POST /customers/lookup`. The step then uses that API's:
+
+- method and path (give a **URL** only to call it somewhere else);
+- **request object**: what it sends. The generated code builds it from the current object, field by field by
+  name, with a MapStruct mapper. Choose another object to send a different one;
+- **response object**: what it gets back, ready to store in a field.
+
+The link follows the API: change its path or objects, and the step's generated code follows. If the API is
+deleted, the step shows an error until you pick another one or give a URL.
+
+For a POST, PUT or PATCH that isn't linked, choose **Request object (sent)** to send a different object than
+the current one; leave it empty to send the current object as it is.
 
 ## 8. Map capabilities
 
@@ -485,8 +531,8 @@ opened at the endpoint you are editing. **Generate → Code** downloads it as a 
 Generation is blocked while a rule chain has warnings or the generator finds a problem, and the page lists
 what to fix.
 
-The project targets Spring Boot 4 and Apache Camel 4 with Java 21, and compiles as is (`mvn compile`).
-It contains:
+The project targets Spring Boot 4 and Apache Camel 4 with Java 21. It builds, passes its own tests and
+starts as is (`mvn verify`), and each file imports only what it uses. It contains:
 
 - value classes (one per payload) with Bean Validation;
 - controllers, and service interfaces and implementations, or Camel routes;
@@ -498,6 +544,24 @@ It contains:
 
 A `README` in the zip lists the TODOs left for you, such as the business logic behind a CUSTOM check, and
 real URLs and credentials.
+
+**Libraries.** **Libraries…** at the top of Generated code lists every library in the generated `pom.xml`,
+and why it is there. Jakarta Validation, for example, comes with `spring-boot-starter-validation`. You can
+add more to every build of the project:
+
+| Library | What it adds |
+|---|---|
+| **Cache downstream lookups** | Caffeine: the GET calls of Enrich steps are cached for 10 minutes, so the same record isn't fetched twice |
+| **JsonPath** | Read values out of JSON answers by path (`$.customer.tier`) |
+| **MapStruct** | Mapping between objects (added anyway when a step needs it) |
+| **Resilience4j retry** | Retries with back-off (added anyway when an Error handling step retries) |
+| **Actuator** | `/actuator/health` and `/actuator/info` |
+| **OpenAPI UI** | The running service describes itself at `/v3/api-docs`, with Swagger UI at `/swagger-ui.html` |
+
+Add any other library by its Maven coordinates, one per line: `group:artifact` for one Spring Boot manages,
+`group:artifact:version` otherwise, with `:runtime`, `:provided` or `:test` for a scope. A library the
+design already brings in isn't added twice. The libraries are part of the project export, and a change to
+them goes through approval like any other setting.
 
 **Value classes your way.** In **Overview & settings**, **Generated value classes** sets how the class made for
 each payload looks:
@@ -694,7 +758,7 @@ exist shows as a warning instead.
 |---|---|---|
 | **Validate** | Checks the input; the first failing check answers with its error | checks: field, kind (`REQUIRED NOT_BLANK PATTERN MIN MAX MIN_LENGTH MAX_LENGTH CUSTOM`), value, message, error code; failure status |
 | **Transform / map** | Turns the current payload into another one, which later steps work on | target payload; mappings (target ← source field or expression); other fields map by name |
-| **Enrich** | Calls another service and puts the answer into a field | service, method, URL, response payload, target field, timeout, enrich or poll-enrich |
+| **Enrich** | Calls another service and puts the answer into a field | service; the API being called (one of the project's), or method and URL; request object sent; response object; target field; timeout; enrich or poll-enrich |
 | **Conditional route** | Takes one of several branches | branches (name + condition), otherwise |
 | **Persist** | Saves, updates, deletes or loads a record | entity, operation, id field, target field (for loading into a field) |
 | **Publish event** | Sends a message to Kafka | destination, event payload, key field |

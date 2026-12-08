@@ -3,7 +3,7 @@ import {
   Autocomplete, Box, IconButton, InputAdornment, MenuItem, Popover, TextField, Tooltip, Typography,
 } from '@mui/material'
 import FunctionsIcon from '@mui/icons-material/Functions'
-import type { Meta, Parameter, Payload, RuleConfig } from '../../api/types'
+import type { Endpoint, Meta, Parameter, Payload, RuleConfig } from '../../api/types'
 import { mono } from '../../theme'
 
 export interface RuleFormContext {
@@ -14,6 +14,8 @@ export interface RuleFormContext {
   otherRules: string[]
   parameters: Parameter[]
   meta?: Meta
+  /** The project's REST APIs other than this endpoint: an enrich step can call one of them. */
+  apis?: Endpoint[]
 }
 
 export interface RuleFormProps {
@@ -111,7 +113,7 @@ export function ExpressionHelp({ meta }: { meta?: Meta }) {
   )
 }
 
-export function SelectInput({ label, value, onChange, options, error, helperText, sx }: {
+export function SelectInput({ label, value, onChange, options, error, helperText, sx, displayEmpty }: {
   label: string
   value: string | null | undefined
   onChange: (value: string) => void
@@ -119,9 +121,12 @@ export function SelectInput({ label, value, onChange, options, error, helperText
   error?: string
   helperText?: string
   sx?: object
+  /** Show the label of the '' option (e.g. "None") when nothing is chosen, instead of an empty box. */
+  displayEmpty?: boolean
 }) {
   return (
-    <TextField select label={label} value={value ?? ''} onChange={(e) => onChange(e.target.value)} error={!!error} helperText={error ?? helperText} sx={sx}>
+    <TextField select label={label} value={value ?? ''} onChange={(e) => onChange(e.target.value)} error={!!error} helperText={error ?? helperText} sx={sx}
+      slotProps={displayEmpty ? { select: { displayEmpty: true }, inputLabel: { shrink: true } } : undefined}>
       {options.map((o) => {
         const opt = typeof o === 'string' ? { value: o, label: o } : o
         return <MenuItem key={opt.value} value={opt.value}>{opt.label}</MenuItem>

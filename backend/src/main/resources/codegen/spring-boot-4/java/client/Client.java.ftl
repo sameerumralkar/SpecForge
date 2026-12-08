@@ -6,6 +6,7 @@ import ${project.basePackage}.error.DownstreamUnavailableException;
 import java.net.SocketTimeoutException;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -31,7 +32,11 @@ public class ${item.className} {
     }
 <#list item.methods as m>
 
-    public ${m.responseType} ${m.name}(<#list m.uriParams as p>Object ${p}<#sep>, </#list><#if m.hasBody><#if m.uriParams?has_content>, </#if>Object body</#if>) {
+<#if model.libraries.cache && m.httpMethod == "GET">
+    /** Cached: the same call within 10 minutes answers from the cache. */
+    @Cacheable(cacheNames = "${item.serviceName}.${m.name}")
+</#if>
+    public ${m.responseType} ${m.name}(<#list m.uriParams as p>Object ${p}<#sep>, </#list><#if m.hasBody><#if m.uriParams?has_content>, </#if>${m.bodyType} body</#if>) {
         try {
             return restClient.method(HttpMethod.${m.httpMethod})
                     .uri(environment.resolvePlaceholders(${m.uri})<#list m.uriParams as p>, ${p}</#list>)

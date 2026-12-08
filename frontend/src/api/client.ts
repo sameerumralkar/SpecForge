@@ -4,6 +4,7 @@ import type {
   AppUser, AppUserRequest, AuditEvent, Change, ChangeKind, ItemKind, ProjectVersions, VersionHistoryEntry, Flow, FlowRequest,
   DatabaseDesign, DbDialect, DbTable, DbView, TableDef, ViewDef,
   CodeView, DiagramsView, ErrorCode, Field, FieldDefinition, ErrorCodeRequest, ErrorLink, GenerationDiff, ImportResult, Rule, RuleChain, RuleRequest, Snapshot, SnapshotKind, SpecsView,
+  EndpointDependencies, CodeLibrariesView,
   Capability, CapabilityApi, CapabilityRequest, CapabilityImport, CapabilityImportItem, ImportNode, ReportData, ReportId, CapabilityMap, LibraryView, LibrarySelection, CopyResult,
 } from './types'
 
@@ -254,6 +255,15 @@ export const api = {
   reorderRules: (projectId: string, endpointId: string, ruleIds: string[]) =>
     request<RuleChain>('PUT', `${p(projectId)}/endpoints/${endpointId}/rules/order`, { ruleIds }),
 
+  // ---- what an endpoint depends on, and the libraries of the generated code
+  dependencies: (projectId: string, endpointId: string) =>
+    request<EndpointDependencies>('GET', `${p(projectId)}/endpoints/${endpointId}/dependencies`),
+  addErrorResponses: (projectId: string, endpointId: string) =>
+    request<{ added: string[] }>('POST', `${p(projectId)}/endpoints/${endpointId}/dependencies/error-responses`),
+  codeLibraries: (projectId: string) => request<CodeLibrariesView>('GET', `${p(projectId)}/code-libraries`),
+  setCodeLibraries: (projectId: string, libraries: string[]) =>
+    request<CodeLibrariesView>('PUT', `${p(projectId)}/code-libraries`, { libraries }),
+
   specs: (projectId: string) => request<SpecsView>('GET', `${p(projectId)}/specs`),
   code: (projectId: string) => request<CodeView>('GET', `${p(projectId)}/code`),
   diagrams: (projectId: string) => request<DiagramsView>('GET', `${p(projectId)}/diagrams`),
@@ -275,6 +285,9 @@ export const downloads = {
   codeZip: (projectId: string) => `${p(projectId)}/generate/code.zip`,
   diagramsZip: (projectId: string) => `${p(projectId)}/generate/diagrams.zip`,
   exportProject: (projectId: string) => `${p(projectId)}/export`,
+  /** One endpoint with everything it depends on: spec, self-contained schemas, dependencies and (with code) its own project. */
+  endpointBundle: (projectId: string, endpointId: string, code = true) =>
+    `${p(projectId)}/generate/endpoints/${endpointId}/bundle.zip${code ? '' : '?code=false'}`,
   /** The database design as DDL for one database (.sql). */
   ddl: (projectId: string, dialect: string) => `${p(projectId)}/database/ddl?dialect=${dialect}&download=true`,
   /** A diagram as a file: .mmd/.puml source, or PlantUML-rendered .svg/.png. */

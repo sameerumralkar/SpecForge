@@ -108,6 +108,14 @@ public class RuleService {
         return chainView(endpoint);
     }
 
+    /** An enrich step linked to an API, with that API's method, path and objects (as the generated code will have them). */
+    private dev.specbuilder.domain.rule.RuleConfig linkedApis(Endpoint endpoint, dev.specbuilder.domain.rule.RuleConfig config) {
+        if (!(config instanceof dev.specbuilder.domain.rule.EnrichConfig en) || en.endpointId() == null) return config;
+        Map<UUID, Endpoint> byId = new java.util.HashMap<>();
+        endpointRepository.findByIdAndProjectId(en.endpointId(), endpoint.getProject().getId()).ifPresent(e -> byId.put(e.getId(), e));
+        return dev.specbuilder.generator.SnapshotService.resolve(config, byId);
+    }
+
     private void apply(Endpoint endpoint, ProcessingRule target, RuleRequest request, boolean allowDuplicate) {
         ValidationErrors errors = new ValidationErrors();
         if (request.type() == null) {
@@ -143,6 +151,16 @@ public class RuleService {
                 }
             }
             errorCodes.checkIds(endpoint.getProject().getId(), config.errorCodeRefs(), "config", errors);
+            if (config instanceof dev.specbuilder.domain.rule.EnrichConfig en && en.endpointId() != null) {
+                Endpoint api = endpointRepository.findByIdAndProjectId(en.endpointId(), endpoint.getProject().getId()).orElse(null);
+                if (api == null) {
+                    errors.add("config.endpointId", "the API being called is not in this project");
+                } else if (api.getKind() != dev.specbuilder.domain.EndpointKind.REST) {
+                    errors.add("config.endpointId", "choose a REST API: '" + api.getName() + "' is asynchronous");
+                } else if (api.getId().equals(endpoint.getId())) {
+                    errors.add("config.endpointId", "an endpoint cannot call itself");
+                }
+            }
             if (config instanceof PersistConfig p && p.entityName() != null
                     && IdentifierRules.RESERVED_TYPE_NAMES.contains(p.entityName())) {
                 errors.add("config.entityName", "'" + p.entityName() + "' clashes with a Java class the generated code uses");
@@ -186,7 +204,7 @@ public class RuleService {
 
     private RuleChainAnalyzer.Result analyze(Endpoint endpoint) {
         List<RuleChainAnalyzer.Step> steps = endpoint.getRules().stream()
-                .map(r -> new RuleChainAnalyzer.Step(r, codec.read(r.getType(), r.getConfig())))
+                .map(r -> new RuleChainAnalyzer.Step(r, linkedApis(endpoint, codec.read(r.getType(), r.getConfig()))))
                 .toList();
         Map<UUID, Payload> all = projectPayloads(endpoint);
         return RuleChainAnalyzer.analyze(endpoint, steps, all, storedEntities(endpoint, all));

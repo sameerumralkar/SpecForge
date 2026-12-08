@@ -272,6 +272,7 @@ export const BASE_HELP: HelpBundle = {
         { heading: 'What you can do', items: [
           'Browse the files; Generate → Code downloads the zip.',
           'Save snapshot, and Compare with an earlier one to review what a design change does to the code.',
+          'Libraries… shows every library in the generated pom.xml and why, and adds more: a cache for enrich look-ups, JsonPath, MapStruct, Resilience4j, Actuator, OpenAPI UI, or any library by its Maven coordinates.',
         ] },
       ],
       guide: '§ 11 Generate code',
@@ -353,6 +354,23 @@ export const BASE_HELP: HelpBundle = {
       ],
       guide: '§ 6 Implementation styles',
     },
+    'endpoint-dependencies': {
+      title: 'Endpoint: Dependencies',
+      summary: 'Everything this endpoint needs, resolved: the objects of its request and responses and every object inside them, the objects its steps use, its error codes, the services its enrich steps call, and the libraries of its code.',
+      sections: [
+        { heading: 'What this screen is', items: [
+          'Objects: each with why it is needed (request body, response 201, inside Order (items), sent to customer-service…).',
+          'Services it calls: each enrich step with the API it is linked to, the object it sends and the one it answers with.',
+          'Things to check: what is missing, such as a request without an object, an enrich step without a response object, or error codes whose status the responses do not list.',
+        ] },
+        { heading: 'What you can do', items: [
+          'Add the responses: adds a response for each status the error codes answer with, described by those codes.',
+          'Download with dependencies: a zip of the endpoint\'s spec, a self-contained JSON Schema per object, the dependency list and (with Include code) a Maven project of this endpoint alone.',
+          'Change libraries…: add a cache for enrich look-ups, JsonPath, MapStruct and others to the generated code.',
+        ] },
+      ],
+      guide: '§ 6 Create endpoints, § 11 Generate code',
+    },
     'endpoint-diagrams': {
       title: 'Endpoint: Diagrams',
       summary: 'This endpoint\'s sequence diagram (its steps, branches, retries and error exits) and its class diagram.',
@@ -429,6 +447,11 @@ export const BASE_HELP: HelpBundle = {
     'service name': 'The other service to call, e.g. customer-service. A REST client is generated for it.',
     'url': 'The path to call on that service, e.g. /customers/{customerId}; {names} come from fields or parameters.',
     'response payload (optional)': 'The payload the other service answers with.',
+    'other libraries (maven coordinates, one per line)': 'Any other library for the generated pom.xml: group:artifact for one Spring Boot manages, group:artifact:version otherwise, with :runtime, :provided or :test for a scope.',
+    'api being called': 'One of this project\'s REST APIs. The step then uses its method, path, request and response objects, and follows any change to them; the bundle and the Dependencies tab show the link.',
+    'url (optional)': 'Leave empty to call the chosen API\'s path on the service\'s base URL; give a full URL to call it somewhere else.',
+    'request object (sent)': 'The object sent as the body. It is built from the current object by matching field names (a MapStruct mapper is generated). Leave it to send the API\'s request object, or the current object as it is.',
+    'response object': 'The object the service answers with; it can be stored in a field of the current object. Leave it to use the API\'s success response.',
     'store result in field': 'The field of the current payload that receives the answer.',
     'timeout (ms)': 'How long to wait for the other service before failing with a timeout.',
     'camel mode': 'enrich: call and merge the answer. pollEnrich: poll a source (such as a queue) for a message to merge.',

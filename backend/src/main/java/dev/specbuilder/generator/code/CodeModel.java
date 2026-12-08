@@ -20,7 +20,16 @@ public record CodeModel(
         List<String> todos,
         List<ErrorCatalogEntry> errorCodes,
         Map<String, String> newDto,
-        Database database) {
+        Database database,
+        Libraries libraries) {
+
+    /**
+     * The libraries the project added to its generated code. {@code cache}: enrich GET calls are cached; {@code actuator}
+     * and {@code openApiUi} get their settings; {@code dependencies}: what the pom adds for them (beyond the design's own).
+     */
+    public record Libraries(boolean cache, boolean actuator, boolean openApiUi, List<CodeLibraries.MavenDependency> dependencies) {
+        public static final Libraries NONE = new Libraries(false, false, false, List.of());
+    }
 
     /**
      * The designed database, when the project has a database design: its DDL becomes the Flyway migration, and a profile
@@ -240,8 +249,9 @@ public record CodeModel(
                          List<ClientMethod> methods) {
     }
 
+    /** {@code bodyType}: the class of the body sent (POST, PUT, PATCH), or Object when it is whatever the step holds. */
     public record ClientMethod(String name, String httpMethod, String uri, List<String> uriParams, boolean hasBody,
-                               String responseType) {
+                               String responseType, String bodyType) {
     }
 
     /** A MapStruct method. {@code mappings} are complete @Mapping annotations. */

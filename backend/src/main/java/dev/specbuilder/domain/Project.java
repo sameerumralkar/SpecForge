@@ -62,6 +62,16 @@ public class Project {
     @Column(name = "db_dialect", nullable = false, length = 20)
     private DbDialect dbDialect = DbDialect.POSTGRESQL;
 
+    /** Libraries added to the generated code: catalogue keys (e.g. cache) or Maven coordinates. */
+    @Convert(converter = StringListConverter.class)
+    @Column(name = "code_libraries", length = 4000)
+    private java.util.List<String> codeLibraries = new java.util.ArrayList<>();
+
+    public java.util.List<String> getCodeLibraries() { return codeLibraries == null ? java.util.List.of() : codeLibraries; }
+    public void setCodeLibraries(java.util.List<String> codeLibraries) {
+        this.codeLibraries = new java.util.ArrayList<>(codeLibraries == null ? java.util.List.of() : codeLibraries);
+    }
+
     public DbDialect getDbDialect() { return dbDialect; }
     public void setDbDialect(DbDialect dbDialect) { this.dbDialect = dbDialect; }
 

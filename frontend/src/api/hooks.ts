@@ -17,7 +17,17 @@ export const keys = {
   diagrams: (projectId: string) => ['projects', projectId, 'diagrams'] as const,
   snapshots: (projectId: string, kind: string) => ['projects', projectId, 'snapshots', kind] as const,
   diff: (projectId: string, snapshotId: string) => ['projects', projectId, 'diff', snapshotId] as const,
+  dependencies: (projectId: string, endpointId: string) => ['projects', projectId, 'endpoints', endpointId, 'dependencies'] as const,
+  codeLibraries: (projectId: string) => ['projects', projectId, 'code-libraries'] as const,
 }
+
+/** What an endpoint depends on; refetched each time it is shown, since any part of the project can change it. */
+export const useDependencies = (projectId: string, endpointId: string) =>
+  useQuery({ queryKey: keys.dependencies(projectId, endpointId), queryFn: () => api.dependencies(projectId, endpointId), staleTime: 0 })
+
+/** The libraries of the generated code. */
+export const useCodeLibraries = (projectId: string) =>
+  useQuery({ queryKey: keys.codeLibraries(projectId), queryFn: () => api.codeLibraries(projectId), staleTime: 0 })
 
 /** A report; refetched whenever it is opened, so it shows the saved projects as they are now. */
 export const useReport = <R extends ReportId>(report: R, projectId?: string, enabled = true) =>

@@ -25,8 +25,9 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Generates projects, unzips them and builds each with Maven: the generated code must compile
- * with no edits. Runs {@code mvn} from the PATH, or the command named by -Dcodegen.mvn. Needs
+ * Generates projects, unzips them and builds each with Maven ({@code mvn verify}): the generated code must
+ * compile, pass its own tests and start (the application test is switched on, with no brokers running) with no
+ * edits. Runs {@code mvn} from the PATH, or the command named by -Dcodegen.mvn. Needs
  * network access the first time (Maven downloads dependencies). Skip with -Dcodegen.compile.skip=true.
  */
 @DisabledIfSystemProperty(named = "codegen.compile.skip", matches = "true")
@@ -237,15 +238,48 @@ class GeneratedProjectCompilesTest extends ApiTestSupport {
         post("/api/projects/" + p + "/endpoints/" + endpointId + "/rules", rule).expect(201);
     }
 
+    /**
+     * Every library of the catalogue, and an enrich step linked to a POST API, sending a request object built from the
+     * current one; then the bundle of that endpoint alone.
+     */
+    @Test
+    void librariesALinkedApiAndAnEndpointBundleCompile() throws Exception {
+        String p = sample();
+        String base = "/api/projects/" + p;
+        put(base + "/code-libraries", map("libraries", List.of("cache", "json-path", "mapstruct", "resilience4j", "actuator", "openapi-ui",
+                "org.apache.commons:commons-lang3:3.17.0"))).expect(200);
+        Map<String, String> payloads = ids(get(base + "/payloads").json());
+        String lookup = payload(p, "CustomerLookup", field("customerId", "UUID", "required", true), field("status", "STRING"));
+        String api = post(base + "/endpoints", rest("lookupCustomer", "POST", "/customers/lookup", lookup, payloads.get("Customer")))
+                .expect(201).id();
+        String createOrder = ids(get(base + "/endpoints").json()).get("createOrder");
+        String rules = base + "/endpoints/" + createOrder + "/rules";
+        for (JsonNode r : get(rules).json().get("rules")) {
+            if (r.get("type").asString().equals("ENRICH")) {
+                put(rules + "/" + r.get("id").asString(), map("type", "ENRICH", "name", r.get("name").asString(), "config",
+                        map("serviceName", "customer-service", "endpointId", api, "targetField", "customer", "timeoutMs", 2000))).expect(200);
+            }
+        }
+        compile(p, "libraries");
+        compileZip("/api/projects/" + p + "/generate/endpoints/" + createOrder + "/bundle.zip", "bundle", "code/");
+    }
+
     private void compile(String projectId, String label) throws Exception {
-        MvcResult result = mvc.perform(MockMvcRequestBuilders.get("/api/projects/" + projectId + "/generate/code.zip")).andReturn();
+        compileZip("/api/projects/" + projectId + "/generate/code.zip", label, "");
+    }
+
+    /** Builds the Maven project in the zip at {@code url}; {@code under}: the folder holding it, e.g. "code/" ("" for the top). */
+    private void compileZip(String url, String label, String under) throws Exception {
+        MvcResult result = mvc.perform(MockMvcRequestBuilders.get(url)).andReturn();
         assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(200);
         Path dir = Files.createTempDirectory("codegen-" + label);
         Path zip = dir.resolve("code.zip");
         Files.write(zip, result.getResponse().getContentAsByteArray());
-        Path project = unzip(zip, dir);
+        Path project = under.isEmpty() ? unzip(zip, dir) : onlyFolder(extract(zip, dir).resolve(under));
+        assertNoUnusedImports(project);
+        enableApplicationTest(project);
 
-        Process mvn = new ProcessBuilder(System.getProperty("codegen.mvn", "mvn"), "-q", "-B", "-ntp", "compile", "test-compile")
+        Process mvn = new ProcessBuilder(System.getProperty("codegen.mvn", "mvn"), "-q", "-B", "-ntp", "verify")
                 .directory(project.toFile())
                 .redirectErrorStream(true)
                 .redirectOutput(dir.resolve("build.log").toFile())
@@ -253,12 +287,58 @@ class GeneratedProjectCompilesTest extends ApiTestSupport {
         boolean finished = mvn.waitFor(15, TimeUnit.MINUTES);
         String log = Files.readString(dir.resolve("build.log"), StandardCharsets.UTF_8);
         assertThat(finished).as("Maven did not finish in time").isTrue();
-        assertThat(mvn.exitValue()).as("generated project (" + project + ") failed to compile:\n" + tail(log)).isZero();
+        assertThat(mvn.exitValue()).as("generated project (" + project + ") failed to build, test or start:\n" + tail(log)).isZero();
     }
 
-    /** Unzips, keeping the executable bit; returns the single top folder. */
+    /** Every single-class import of every generated Java file is used: its simple name appears in the file. */
+    private static void assertNoUnusedImports(Path project) throws IOException {
+        java.util.regex.Pattern single = java.util.regex.Pattern.compile("(?m)^import\\s+(?:static\\s+)?[\\w.]*\\.(\\w+)\\s*;\\s*$");
+        List<String> unused = new java.util.ArrayList<>();
+        try (var files = Files.walk(project.resolve("src"))) {
+            for (Path f : files.filter(x -> x.toString().endsWith(".java")).toList()) {
+                String source = Files.readString(f);
+                String body = source.replaceAll("(?m)^import\\s.*$", "");
+                var imports = single.matcher(source);
+                while (imports.find()) {
+                    if (!java.util.regex.Pattern.compile("\\b" + imports.group(1) + "\\b").matcher(body).find()) {
+                        unused.add(project.relativize(f) + ": " + imports.group().trim());
+                    }
+                }
+            }
+        }
+        assertThat(unused).as("unused imports in the generated code").isEmpty();
+    }
+
+    /** Switches on the generated test that starts the whole application: it must start even with no brokers running. */
+    private static void enableApplicationTest(Path project) throws IOException {
+        try (var files = Files.walk(project.resolve("src/test/java"))) {
+            Path test = files.filter(f -> f.toString().endsWith("Tests.java")).findFirst()
+                    .orElseThrow(() -> new AssertionError("no application test is generated"));
+            String source = Files.readString(test);
+            assertThat(source).contains("@SpringBootTest");
+            Files.writeString(test, source.replaceAll("(?m)^@Disabled\\(.*\\)\\R", ""));
+        }
+    }
+
+    private static Path onlyFolder(Path parent) throws IOException {
+        try (var children = Files.list(parent)) {
+            List<Path> folders = children.filter(Files::isDirectory).toList();
+            assertThat(folders).as("one project folder in " + parent).hasSize(1);
+            return folders.getFirst();
+        }
+    }
+
+    /** Unzips, keeping the executable bit; returns the single top folder, which must hold the Maven project. */
     private static Path unzip(Path zip, Path into) throws IOException {
-        Path top = null;
+        extract(zip, into);
+        Path top = onlyFolder(into);
+        assertThat(new File(top.toFile(), "pom.xml")).as("the project has a pom.xml").exists();
+        assertThat(new File(top.toFile(), "mvnw")).as("no Maven wrapper is generated").doesNotExist();
+        return top;
+    }
+
+    /** Unzips everything into {@code into}, keeping the executable bit; returns {@code into}. */
+    private static Path extract(Path zip, Path into) throws IOException {
         try (SeekableByteChannel channel = Files.newByteChannel(zip);
              ZipFile file = ZipFile.builder().setSeekableByteChannel(channel).get()) {
             Enumeration<ZipArchiveEntry> entries = file.getEntries();
@@ -273,14 +353,9 @@ class GeneratedProjectCompilesTest extends ApiTestSupport {
                 if ((entry.getUnixMode() & 0100) != 0) {
                     Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("rwxr-xr-x"));
                 }
-                if (top == null) {
-                    top = into.resolve(entry.getName().substring(0, entry.getName().indexOf('/')));
-                }
             }
         }
-        assertThat(new File(top.toFile(), "pom.xml")).as("the project has a pom.xml").exists();
-        assertThat(new File(top.toFile(), "mvnw")).as("no Maven wrapper is generated").doesNotExist();
-        return top;
+        return into;
     }
 
     private static String tail(String log) {

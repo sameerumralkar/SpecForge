@@ -17,7 +17,7 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities'
 import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
-import { keys, useMeta, useRefreshProject, useRuleChain } from '../api/hooks'
+import { keys, useEndpoints, useMeta, useRefreshProject, useRuleChain } from '../api/hooks'
 import type { Parameter, Payload, Rule, RuleChain, RuleRequest, RuleType, RuleWarning } from '../api/types'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ErrorSummary } from '../components/ErrorSummary'
@@ -39,6 +39,7 @@ export function RulesEditor({ projectId, endpointId, payloads, parameters, endpo
 }) {
   const chain = useRuleChain(projectId, endpointId)
   const meta = useMeta()
+  const allEndpoints = useEndpoints(projectId)
   const client = useQueryClient()
   const refresh = useRefreshProject()
   const [addMenu, setAddMenu] = useState<HTMLElement | null>(null)
@@ -67,6 +68,7 @@ export function RulesEditor({ projectId, endpointId, payloads, parameters, endpo
       otherRules: rules.filter((r) => r.id !== self?.id).map((r) => r.name),
       parameters,
       meta: meta.data,
+      apis: (allEndpoints.data ?? []).filter((e) => e.kind === 'REST' && e.id !== endpointId),
     }
   }
 
