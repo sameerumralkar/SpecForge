@@ -13,9 +13,9 @@ import { ErrorSummary } from '../ErrorSummary'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { useAccess } from '../../lib/access'
 
-export const SOURCE_LABEL: Record<UserSource, string> = { BUILTIN: 'SpecForge', LDAP: 'LDAP', BITBUCKET: 'Bitbucket' }
+export const SOURCE_LABEL: Record<UserSource, string> = { BUILTIN: 'SpecForge', BITBUCKET: 'Bitbucket' }
 
-/** Users: who can sign in, how, and with which roles. LDAP and Bitbucket users also appear here after their first sign-in. */
+/** Users: who can sign in, how, and with which roles. Bitbucket users also appear here after their first sign-in. */
 export function UsersTab() {
   const users = useQuery({ queryKey: ['admin', 'users'], queryFn: api.users })
   const roles = useQuery({ queryKey: ['admin', 'roles'], queryFn: api.roles })
@@ -67,6 +67,8 @@ export function UsersTab() {
               <TableCell>{u.roles.length ? u.roles.map((r) => <Chip key={r} label={r} size="small" sx={{ mr: 0.5 }} />) : <Typography variant="caption" color="text.secondary">none</Typography>}</TableCell>
               <TableCell>
                 {!u.active ? <Chip size="small" label="Deactivated" /> : u.locked ? <Chip size="small" color="error" label="Locked" />
+                  : u.source === 'BUILTIN' && u.hasPassword === false
+                    ? <Tooltip title="Set a password for them (edit the user); they choose their own at first sign-in"><Chip size="small" color="warning" variant="outlined" label="No password yet" /></Tooltip>
                   : u.mustChangePassword ? <Chip size="small" variant="outlined" label="Must change password" /> : <Chip size="small" color="success" variant="outlined" label="Active" />}
               </TableCell>
               <TableCell>{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : 'never'}</TableCell>
@@ -122,7 +124,6 @@ function UserDialog({ user, roles, onClose, onSaved }: { user: AppUser | null; r
             <TextField select label="Signs in with" value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value as UserSource, password: '' })}
               helperText={form.source === 'BUILTIN' ? 'A SpecForge account, with a password you set here' : `Their own ${SOURCE_LABEL[form.source as UserSource]} password: add them now to give them roles before their first sign-in`}>
               <MenuItem value="BUILTIN">SpecForge account</MenuItem>
-              <MenuItem value="LDAP">Company directory (LDAP)</MenuItem>
               <MenuItem value="BITBUCKET">Bitbucket</MenuItem>
             </TextField>
           </>}

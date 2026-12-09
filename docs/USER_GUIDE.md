@@ -50,8 +50,8 @@ survive restarts. To use PostgreSQL instead, run `docker compose up -d` and star
 
 **Signing in.** SpecForge asks everyone to sign in. On the very first start it makes one account, **admin**,
 and writes its password to the log and to `data/initial-admin-password.txt`. Sign in with it, choose your own
-password, then add people under **Administration**. People can also sign in with the company directory (LDAP)
-or Bitbucket, if those are turned on. See [section 20](#20-sign-in-roles-and-approval).
+password, then add people under **Administration**. People can also sign in with Bitbucket, if that is
+turned on. See [section 20](#20-sign-in-roles-and-approval).
 
 ## 2. A quick tour
 
@@ -795,14 +795,17 @@ The sign-in page offers each way to sign in that the server has turned on:
 | Way | Username and password | Set up |
 |---|---|---|
 | **SpecForge account** | made by an admin under **Administration → Users**; you choose your own password at first sign-in | always on |
-| **Company directory (LDAP)** | your network username and password, checked against LDAP or Active Directory | `specforge.auth.ldap.*` |
 | **Bitbucket** | your Bitbucket username, and your password or an HTTP access token (Data Center), or an app password (Cloud) | `specforge.auth.bitbucket.*` |
 
-SpecForge never stores directory or Bitbucket passwords.
+SpecForge never stores Bitbucket passwords or tokens.
 
-- **First sign-in.** Someone who signs in with LDAP or Bitbucket for the first time is added as a user with the
+- **First sign-in.** Someone who signs in with Bitbucket for the first time is added as a user with the
   **Viewer** role. An admin then gives them their roles. To set their roles before they first sign in, add them
-  under **Users** with "Signs in with" set to LDAP or Bitbucket.
+  under **Users** with "Signs in with" set to Bitbucket.
+- **LDAP sign-in has been removed.** People who used to sign in with LDAP are now SpecForge accounts, with
+  their roles and history. They have no password yet, and **Users** marks them **No password yet**: edit each
+  one to set a password, which they change at their first sign-in. Old `specforge.auth.ldap` settings are
+  ignored and can be deleted.
 - **SpecForge account passwords** have at least 10 characters, with letters and digits, and don't contain the
   username.
 - **Lockout.** After 5 wrong passwords in a row, a SpecForge account is locked for 15 minutes. An admin can
@@ -885,19 +888,10 @@ specforge:
   auth:
     enabled: true            # false: no sign-in and no approval (one person on their own computer)
     four-eyes: true          # false: sign-in and roles, but changes go live at once
-    default-role: Viewer     # for LDAP and Bitbucket users at their first sign-in
+    default-role: Viewer     # for Bitbucket users at their first sign-in
     initial-admin-password: ""   # empty: a random one, in the log and data/initial-admin-password.txt
     max-failed-attempts: 5
     lock-minutes: 15
-    ldap:
-      enabled: true
-      url: ldap://ldap.example.com:389
-      base: dc=example,dc=com
-      user-dn-pattern: uid={0},ou=people          # or a search:
-      # user-search-base: ou=users
-      # user-search-filter: (sAMAccountName={0})  # Active Directory
-      # manager-dn: cn=reader,dc=example,dc=com
-      # manager-password: ...
     bitbucket:
       enabled: true
       type: DATACENTER       # or CLOUD (bitbucket.org)

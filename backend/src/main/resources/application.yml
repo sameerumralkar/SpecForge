@@ -30,30 +30,18 @@ specbuilder:
   seed-sample: true
 
 specforge:
-  # Sign-in and role-based access. Built-in accounts always work; LDAP and Bitbucket sign-in are turned on below.
+  # Sign-in and role-based access. Built-in accounts always work; Bitbucket sign-in is turned on below.
   # enabled: false turns sign-in off (one person on their own computer): no sign-in, no approval.
   auth:
     enabled: true
     # Four-eyes approval: live projects change only through changes a checker approves.
     four-eyes: true
-    # The role LDAP and Bitbucket users get on their first sign-in.
+    # The role Bitbucket users get on their first sign-in.
     default-role: Viewer
     # The first admin's password (username admin). Empty: a random one, in the log and data/initial-admin-password.txt.
     initial-admin-password: ""
     max-failed-attempts: 5
     lock-minutes: 15
-    ldap:
-      enabled: false
-      url: ""                     # e.g. ldap://ldap.example.com:389 (or ldaps://...:636)
-      base: ""                    # e.g. dc=example,dc=com
-      user-dn-pattern: ""         # e.g. uid={0},ou=people  -- or a search:
-      user-search-base: ""        # e.g. ou=users
-      user-search-filter: ""      # e.g. (sAMAccountName={0}) for Active Directory
-      manager-dn: ""              # the account that searches (for a search)
-      manager-password: ""
-      display-name-attribute: cn
-      email-attribute: mail
-      label: Company directory (LDAP)
     bitbucket:
       enabled: false
       type: DATACENTER            # DATACENTER (your Bitbucket server) or CLOUD (bitbucket.org)

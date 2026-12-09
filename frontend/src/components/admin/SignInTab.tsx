@@ -5,11 +5,9 @@ import { useAccess } from '../../lib/access'
 export function SignInTab() {
   const { me } = useAccess()
   const on = new Set(me.methods.map((m) => m.source))
-  const rows: { source: 'BUILTIN' | 'LDAP' | 'BITBUCKET'; title: string; text: string; keys: string }[] = [
+  const rows: { source: 'BUILTIN' | 'BITBUCKET'; title: string; text: string; keys: string }[] = [
     { source: 'BUILTIN', title: 'SpecForge accounts', keys: 'always on',
       text: 'Users made on the Users tab, with a password SpecForge keeps (hashed). Locked for a while after repeated wrong passwords.' },
-    { source: 'LDAP', title: 'Company directory (LDAP / Active Directory)', keys: 'specforge.auth.ldap.*',
-      text: 'People sign in with their network username and password. First sign-in adds them as a user with the default role.' },
     { source: 'BITBUCKET', title: 'Bitbucket', keys: 'specforge.auth.bitbucket.*',
       text: 'People sign in with their Bitbucket username and password or access token (Data Center), or an app password (Cloud).' },
   ]

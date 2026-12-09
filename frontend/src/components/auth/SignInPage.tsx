@@ -7,11 +7,10 @@ import type { SignInMethod, UserSource } from '../../api/types'
 
 const HINT: Record<UserSource, string> = {
   BUILTIN: 'Your SpecForge username and password.',
-  LDAP: 'Your company (network) username and password.',
   BITBUCKET: 'Your Bitbucket username, and your password or an HTTP access token / app password.',
 }
 
-/** Sign in with a SpecForge account, the company directory (LDAP) or Bitbucket: whichever this server offers. */
+/** Sign in with a SpecForge account or Bitbucket: whichever this server offers. */
 export function SignInPage({ methods }: { methods: SignInMethod[] }) {
   const client = useQueryClient()
   const offered = methods.length ? methods : [{ source: 'BUILTIN' as UserSource, label: 'SpecForge account' }]

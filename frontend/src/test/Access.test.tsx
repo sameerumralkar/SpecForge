@@ -46,7 +46,7 @@ describe('Sign-in', () => {
   it('offers every way to sign in and lets the person in', async () => {
     const user = userEvent.setup()
     const signedOut: Me = { authEnabled: true, approval: true, signedIn: false, user: null,
-      methods: [{ source: 'BUILTIN', label: 'SpecForge account' }, { source: 'LDAP', label: 'Company directory (LDAP)' }, { source: 'BITBUCKET', label: 'Bitbucket' }] }
+      methods: [{ source: 'BUILTIN', label: 'SpecForge account' }, { source: 'BITBUCKET', label: 'Bitbucket' }] }
     const signIn = vi.spyOn(api, 'signIn').mockResolvedValue(MAKER)
     renderWithProviders(<AuthGate><p>The app</p></AuthGate>, [[['me'], signedOut]])
     expect(screen.queryByText('The app')).not.toBeInTheDocument()
@@ -229,6 +229,26 @@ describe('Administration', () => {
     await user.type(screen.getByLabelText('New repository code'), 'lending/loan-api')
     await user.click(within(screen.getByLabelText('New repository code').closest('form')!).getByRole('button', { name: 'Add' }))
     expect(create).toHaveBeenCalledWith('REPOSITORY', { code: 'lending/loan-api', label: null, application: null })
+  })
+
+  it('flags a SpecForge account that has no password yet, and offers only SpecForge and Bitbucket sign-in', async () => {
+    const user = userEvent.setup()
+    const users = [
+      { id: 'u1', username: 'alice', displayName: 'Alice Tan', email: null, source: 'BUILTIN', active: true, locked: false,
+        mustChangePassword: true, createdAt: '2026-01-01T00:00:00Z', lastLoginAt: null, roleIds: ['r1'], roles: ['Viewer'], hasPassword: false },
+      { id: 'u2', username: 'bob', displayName: null, email: null, source: 'BITBUCKET', active: true, locked: false,
+        mustChangePassword: false, createdAt: '2026-01-01T00:00:00Z', lastLoginAt: null, roleIds: ['r1'], roles: ['Viewer'], hasPassword: false },
+    ]
+    vi.spyOn(api, 'users').mockResolvedValue(users as never)
+    vi.spyOn(api, 'roles').mockResolvedValue(ROLES)
+    renderWithProviders(<Routes><Route path="/admin/:tab?" element={<AdminPage />} /></Routes>,
+      [[['me'], ADMIN], [['admin', 'users'], users], [['admin', 'roles'], ROLES]], '/admin/users')
+    expect(await screen.findAllByText('No password yet')).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Add user' }))
+    await user.click(screen.getByRole('combobox', { name: 'Signs in with' }))
+    const options = within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent)
+    expect(options.join(' ')).not.toMatch(/LDAP/)
+    expect(options).toHaveLength(2)
   })
 
   it('shows only the tabs a role allows', () => {

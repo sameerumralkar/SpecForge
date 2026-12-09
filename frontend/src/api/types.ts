@@ -568,7 +568,7 @@ export type Feature =
   // Editions add their own:
   | 'BITBUCKET_PUSH' | 'AGENT_RUN'
 
-export type UserSource = 'BUILTIN' | 'LDAP' | 'BITBUCKET'
+export type UserSource = 'BUILTIN' | 'BITBUCKET'
 
 export interface SignedInUser {
   id: string
@@ -632,6 +632,8 @@ export interface AppUser {
   lastLoginAt: string | null
   roleIds: string[]
   roles: string[]
+  /** A SpecForge account with a password set; false until an admin sets one (e.g. people who used to sign in with LDAP). */
+  hasPassword?: boolean
 }
 
 export interface AppUserRequest {

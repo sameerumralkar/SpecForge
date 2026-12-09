@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Signing in: checks the password the chosen way (a built-in account, LDAP or Bitbucket), makes LDAP and Bitbucket
+ * Signing in: checks the password the chosen way (a built-in account or Bitbucket), makes Bitbucket
  * users on their first sign-in (with the default role), locks built-in accounts after repeated failures, and
  * records every attempt in the audit log. A failure always says the same thing, so it gives nothing away.
  */
@@ -54,7 +54,7 @@ public class AuthService {
         AppUser.Source how = source == null ? AppUser.Source.BUILTIN : source;
         AppUser user = switch (how) {
             case BUILTIN -> builtin(name, password);
-            case LDAP, BITBUCKET -> external(name, password, how);
+            case BITBUCKET -> external(name, password, how);
         };
         if (!user.isActive()) {
             audit.recordAs(user.getUsername(), "SIGN_IN_REFUSED", how.name(), "the account is deactivated");
@@ -95,7 +95,7 @@ public class AuthService {
     private AppUser external(String name, String password, AppUser.Source source) {
         ExternalAuthenticators.Identity who;
         try {
-            who = source == AppUser.Source.LDAP ? external.ldap(name, password) : external.bitbucket(name, password);
+            who = external.bitbucket(name, password);
         } catch (ExternalAuthenticators.BitbucketUnavailable e) {
             audit.recordAs(name, "SIGN_IN_FAILED", source.name(), e.getMessage());
             throw new SignInFailed("Bitbucket can't be reached just now. Try again, or sign in another way.");
@@ -104,7 +104,7 @@ public class AuthService {
             throw new SignInFailed(WRONG);
         } catch (RuntimeException e) {
             audit.recordAs(name, "SIGN_IN_FAILED", source.name(), e.getClass().getSimpleName() + ": " + e.getMessage());
-            throw new SignInFailed((source == AppUser.Source.LDAP ? "The directory" : "Bitbucket") + " can't be reached just now. Try again later.");
+            throw new SignInFailed("Bitbucket can't be reached just now. Try again later.");
         }
         AppUser user = users.findByUsernameKey(AppUser.key(who.username())).orElse(null);
         if (user != null && user.getSource() != source) {
@@ -170,7 +170,6 @@ public class AuthService {
     public static String label(AppUser.Source source) {
         return switch (source) {
             case BUILTIN -> "SpecForge";
-            case LDAP -> "company directory (LDAP)";
             case BITBUCKET -> "Bitbucket";
         };
     }

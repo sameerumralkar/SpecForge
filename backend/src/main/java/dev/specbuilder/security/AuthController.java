@@ -52,7 +52,6 @@ public class AuthController {
         touch(csrf);
         List<Method> out = new ArrayList<>();
         out.add(new Method(AppUser.Source.BUILTIN, "SpecForge account"));
-        if (properties.getLdap().isEnabled()) out.add(new Method(AppUser.Source.LDAP, properties.getLdap().getLabel()));
         if (properties.getBitbucket().isEnabled()) out.add(new Method(AppUser.Source.BITBUCKET, properties.getBitbucket().getLabel()));
         return out;
     }

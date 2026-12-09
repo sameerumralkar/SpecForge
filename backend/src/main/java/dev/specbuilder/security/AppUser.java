@@ -9,14 +9,14 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Someone who can sign in. {@code source} says how: BUILTIN accounts have a password hash; LDAP and BITBUCKET
- * users are made on their first sign-in and checked against the directory or Bitbucket each time.
+ * Someone who can sign in. {@code source} says how: BUILTIN accounts have a password hash; BITBUCKET users are made
+ * on their first sign-in and checked against Bitbucket each time.
  */
 @Entity
 @Table(name = "app_user")
 public class AppUser {
 
-    public enum Source { BUILTIN, LDAP, BITBUCKET }
+    public enum Source { BUILTIN, BITBUCKET }
 
     @Id
     private UUID id = UUID.randomUUID();

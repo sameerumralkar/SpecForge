@@ -1,12 +1,7 @@
 package dev.specbuilder.security;
 
-import org.springframework.ldap.core.DirContextOperations;
 import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.ldap.DefaultSpringSecurityContextSource;
-import org.springframework.security.ldap.authentication.BindAuthenticator;
-import org.springframework.security.ldap.search.FilterBasedLdapUserSearch;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -20,14 +15,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
 
-/**
- * Checks a username and password against the company directory (LDAP / Active Directory) or Bitbucket, as
- * configured in specforge.auth.ldap and specforge.auth.bitbucket. SpecForge never stores these passwords.
- */
+/** Checks a username and password (or token) against Bitbucket, as configured in specforge.auth.bitbucket. SpecForge never stores them. */
 @Component
 public class ExternalAuthenticators {
 
-    /** Who the directory or Bitbucket says the person is. */
+    /** Who Bitbucket says the person is. */
     public record Identity(String username, String displayName, String email) {
     }
 
@@ -36,36 +28,6 @@ public class ExternalAuthenticators {
 
     public ExternalAuthenticators(AuthProperties properties) {
         this.properties = properties;
-    }
-
-    /** Binds to the directory as the user (directly with a DN pattern, or after a search). */
-    public Identity ldap(String username, String password) {
-        AuthProperties.Ldap l = properties.getLdap();
-        if (!l.isEnabled()) throw new BadCredentialsException("LDAP sign-in is not turned on");
-        if (password == null || password.isEmpty()) throw new BadCredentialsException("empty password");
-        String url = l.getUrl().replaceAll("/+$", "") + (l.getBase().isBlank() ? "" : "/" + l.getBase());
-        DefaultSpringSecurityContextSource context = new DefaultSpringSecurityContextSource(url);
-        if (!l.getManagerDn().isBlank()) {
-            context.setUserDn(l.getManagerDn());
-            context.setPassword(l.getManagerPassword());
-        }
-        context.afterPropertiesSet();
-        BindAuthenticator authenticator = new BindAuthenticator(context);
-        if (!l.getUserDnPattern().isBlank()) {
-            authenticator.setUserDnPatterns(new String[]{l.getUserDnPattern()});
-        }
-        if (!l.getUserSearchFilter().isBlank()) {
-            authenticator.setUserSearch(new FilterBasedLdapUserSearch(l.getUserSearchBase(), l.getUserSearchFilter(), context));
-        }
-        try {
-            authenticator.afterPropertiesSet();
-        } catch (Exception e) {
-            throw new BadCredentialsException("LDAP sign-in isn't set up: give a user DN pattern or a search filter", e);
-        }
-        DirContextOperations user = authenticator.authenticate(new UsernamePasswordAuthenticationToken(username, password));
-        String display = user.getStringAttribute(l.getDisplayNameAttribute());
-        String email = user.getStringAttribute(l.getEmailAttribute());
-        return new Identity(username, display, email);
     }
 
     /**

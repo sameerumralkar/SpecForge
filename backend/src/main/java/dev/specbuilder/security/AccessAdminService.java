@@ -28,9 +28,10 @@ public class AccessAdminService {
     public record RoleRequest(String name, String description, Set<Feature> features) {
     }
 
+    /** {@code hasPassword}: a SpecForge account with a password set (false, e.g., for former LDAP users until an admin sets one). */
     public record UserView(UUID id, String username, String displayName, String email, AppUser.Source source, boolean active,
                            boolean locked, boolean mustChangePassword, Instant createdAt, Instant lastLoginAt, List<UUID> roleIds,
-                           List<String> roles) {
+                           List<String> roles, boolean hasPassword) {
     }
 
     /** {@code password} only for built-in accounts (new ones, or a reset); {@code roleIds} null keeps the roles. */
@@ -242,7 +243,8 @@ public class AccessAdminService {
         List<AppRole> rs = u.getRoles().stream().sorted(Comparator.comparing(AppRole::getPosition)).toList();
         return new UserView(u.getId(), u.getUsername(), u.getDisplayName(), u.getEmail(), u.getSource(), u.isActive(),
                 u.getLockedUntil() != null && u.getLockedUntil().isAfter(Instant.now()), u.isMustChangePassword(), u.getCreatedAt(),
-                u.getLastLoginAt(), rs.stream().map(AppRole::getId).toList(), rs.stream().map(AppRole::getName).toList());
+                u.getLastLoginAt(), rs.stream().map(AppRole::getId).toList(), rs.stream().map(AppRole::getName).toList(),
+                u.getSource() == AppUser.Source.BUILTIN && u.getPasswordHash() != null);
     }
 
     private static String roleNames(AppUser u) {
