@@ -43,7 +43,9 @@ public class SecurityConfig {
         return new HttpSessionSecurityContextRepository();
     }
 
+    /** Only with a web server: copying a database (storage.DatabaseCopyRunner) runs without one. */
     @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication
     SecurityFilterChain filterChain(HttpSecurity http, AuthProperties properties, AuthService auth, SecurityContextRepository contexts) throws Exception {
         if (!properties.isEnabled()) {
             http.csrf(c -> c.disable())

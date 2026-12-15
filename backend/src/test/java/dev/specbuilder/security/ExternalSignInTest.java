@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "specforge.auth.enabled=true",
         "specforge.auth.initial-admin-password=Admin-pass-123",
         "specforge.data-dir=target/external-test-data",
-        "spring.datasource.url=jdbc:h2:mem:specforge-external-test;DB_CLOSE_DELAY=-1"
+        "spring.datasource.url=${SPECFORGE_TEST_DB_URL:jdbc:h2:mem:specforge-external-test;DB_CLOSE_DELAY=-1}"
 })
 @AutoConfigureMockMvc
 class ExternalSignInTest {

@@ -60,3 +60,28 @@ spring:
   h2:
     console:
       enabled: false
+
+---
+# Oracle (19c and later). The schema comes from db/oracle, the Oracle versions of the migrations in db/migration.
+# Point the URL at your database; the user needs CREATE TABLE, CREATE INDEX and an unlimited (or large) tablespace quota.
+spring:
+  config:
+    activate:
+      on-profile: oracle
+  datasource:
+    url: ${SPECFORGE_DB_URL:jdbc:oracle:thin:@//localhost:1521/FREEPDB1}
+    username: ${SPECFORGE_DB_USERNAME:specforge}
+    password: ${SPECFORGE_DB_PASSWORD:specforge}
+  flyway:
+    locations: classpath:db/oracle
+  jpa:
+    hibernate:
+      naming:
+        physical-strategy: dev.specbuilder.storage.OracleNamingStrategy
+    properties:
+      # Map types as on Oracle 19c (true/false as NUMBER(1)), so one schema serves 19c, 21c and 23ai alike.
+      jakarta.persistence.database-major-version: 19
+      jakarta.persistence.database-minor-version: 0
+  h2:
+    console:
+      enabled: false
