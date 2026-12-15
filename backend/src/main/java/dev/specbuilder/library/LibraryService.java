@@ -56,6 +56,8 @@ import java.util.stream.Stream;
 @Transactional
 public class LibraryService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(LibraryService.class);
+
     public static final String NAME = "Shared library";
 
     private final ProjectRepository projects;
@@ -132,7 +134,7 @@ public class LibraryService {
         if (project.isLibrary()) {
             throw ValidationErrors.single("projectId", "choose a project to copy library items into");
         }
-        return copy(library(), project, selection, true);
+        return logged("Library items copied into '" + project.getName() + "'", copy(library(), project, selection, true));
     }
 
     /** Adds a project's own items to the library; the project's items are then linked to their library item. */
@@ -141,7 +143,7 @@ public class LibraryService {
         if (project.isLibrary()) {
             throw ValidationErrors.single("projectId", "these items are already in the library");
         }
-        return copy(project, library(), selection, false);
+        return logged("Items of '" + project.getName() + "' added to the library", copy(project, library(), selection, false));
     }
 
     /** Adds a project's items to {@code targetId}: the library, or (with four-eyes approval) a working copy of it. */
@@ -154,7 +156,12 @@ public class LibraryService {
         if (!target.isLibrary() && !projectService.isLibraryDraft(target)) {
             throw ValidationErrors.single("projectId", "items can only be added to the shared library");
         }
-        return copy(project, target, selection, false);
+        return logged("Items of '" + project.getName() + "' added to the library", copy(project, target, selection, false));
+    }
+
+    private static CopyResult logged(String what, CopyResult r) {
+        log.info("{}: {} created, {} reused, {} renamed", what, r.created().size(), r.reused().size(), r.renamed().size());
+        return r;
     }
 
     /** Everything a project has in its inventories: its objects, its field inventory and its error codes. */

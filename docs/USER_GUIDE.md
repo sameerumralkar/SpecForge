@@ -825,7 +825,7 @@ can't use. A person can have several roles, and has every feature of each.
 | **Viewer** | view projects, the library, specs, code, diagrams, the capability map and reports; download output |
 | **SA Maker** | everything a Viewer can, plus design: make changes in a working copy and submit them for approval |
 | **SA Checker** | everything a Viewer can, plus approve or reject changes made by others |
-| **Admin** | manage users, roles, channel/segment/entity values, applications and repositories, and the audit log; and make and check changes |
+| **Admin** | manage users, roles, channel/segment/entity values, applications and repositories, the audit log and the server logs; and make and check changes |
 
 **Administration → Roles and permissions** is the role matrix: every feature against every role. Tick a box to
 give a role a feature, then **Save**. Changes apply at once, even to people already signed in.
@@ -845,6 +845,32 @@ give a role a feature, then **Save**. Changes apply at once, even to people alre
 - delete a user.
 
 **Administration → Audit log** lists sign-ins (failed ones too), approvals and administration, with who and when.
+
+### Logs: finding out what went wrong
+
+SpecForge logs what it does, to its console and to `logs/specforge.log` in its data folder. A new file starts at
+20 MB, and files are kept for 14 days. Every line names the user and the request, for example `[maya|3f2a9c1b]`. The
+log records:
+
+- **Every API call:** method, path, status and how long it took. Changes are always logged; reads only with detailed
+  logging.
+- **Sign-in and administration:** sign-ins, failed sign-ins and lockouts, sign-outs, password changes, users, roles,
+  the admin lists and approvals. This is the audit log, written to the log file too.
+- **What each feature did:** code and spec downloads, bundles, imports, capability imports, library copies, database
+  design, projects created and deleted, and calls to Bitbucket. Passwords, tokens and request bodies are never logged.
+- **Errors**, with their stack traces.
+
+When something goes wrong, the message in SpecForge ends with **Reference: 3f2a9c1b**. That is the request's id.
+
+**Administration → Logs** (for roles with **View the server logs**; Admin has it) shows the latest entries, newest
+first:
+
+- filter by level (**At least**), by text (**Containing**), or by **Request**, to see everything one request did. Click
+  a request id to follow it;
+- click a line to see all of it, such as a stack trace;
+- **Follow** refreshes every 5 seconds;
+- **Detailed logging** also logs every read, and more detail, until SpecForge restarts;
+- **Download log file** gives the current file, to send to whoever supports SpecForge.
 
 ### Four-eyes approval
 

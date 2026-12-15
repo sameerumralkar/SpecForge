@@ -8,6 +8,7 @@ import { ReferenceDataTab } from '../components/admin/ReferenceDataTab'
 import { ApplicationsTab } from '../components/admin/ApplicationsTab'
 import { SignInTab } from '../components/admin/SignInTab'
 import { AuditTab } from '../components/admin/AuditTab'
+import { LogsTab } from '../components/admin/LogsTab'
 
 const TABS: { id: string; label: string; feature: Feature | null; element: React.ReactNode }[] = [
   { id: 'users', label: 'Users', feature: 'USER_ADMIN', element: <UsersTab /> },
@@ -16,6 +17,7 @@ const TABS: { id: string; label: string; feature: Feature | null; element: React
   { id: 'applications', label: 'Applications and repositories', feature: 'APPLICATION_ADMIN', element: <ApplicationsTab /> },
   { id: 'sign-in', label: 'Sign-in', feature: 'USER_ADMIN', element: <SignInTab /> },
   { id: 'audit', label: 'Audit log', feature: 'AUDIT_VIEW', element: <AuditTab /> },
+  { id: 'logs', label: 'Logs', feature: 'LOG_VIEW', element: <LogsTab /> },
 ]
 
 /** Administration: each tab shows only to people whose roles allow it. */

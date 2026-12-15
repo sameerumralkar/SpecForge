@@ -564,7 +564,7 @@ export type Feature =
   | 'PROJECT_CREATE' | 'PROJECT_SETTINGS' | 'PROJECT_DELETE' | 'CAPABILITY_EDIT' | 'ENDPOINT_EDIT' | 'RULE_EDIT'
   | 'OBJECT_EDIT' | 'FIELD_INVENTORY_EDIT' | 'ERROR_CODE_EDIT' | 'LIBRARY_EDIT' | 'DATABASE_EDIT'
   | 'CHANGE_SUBMIT' | 'CHANGE_APPROVE' | 'DIRECT_EDIT'
-  | 'USER_ADMIN' | 'ROLE_ADMIN' | 'REFERENCE_DATA_ADMIN' | 'APPLICATION_ADMIN' | 'AUDIT_VIEW'
+  | 'USER_ADMIN' | 'ROLE_ADMIN' | 'REFERENCE_DATA_ADMIN' | 'APPLICATION_ADMIN' | 'AUDIT_VIEW' | 'LOG_VIEW'
   // Editions add their own:
   | 'BITBUCKET_PUSH' | 'AGENT_RUN'
 
@@ -950,4 +950,25 @@ export interface CodeLibrariesView {
   chosen: string[]
   catalog: CodeLibrary[]
   required: RequiredLibrary[]
+}
+
+// ---- the server's log (Administration -> Logs)
+
+/** One log entry; message includes the stack trace, if any. user and requestId are null when there were none. */
+export interface LogEntry {
+  time: string
+  level: 'TRACE' | 'DEBUG' | 'INFO' | 'WARN' | 'ERROR'
+  user: string | null
+  requestId: string | null
+  logger: string
+  message: string
+}
+
+/** available: there is a log file; level: SpecForge's level now; entries newest first; more: older ones match too. */
+export interface LogsView {
+  available: boolean
+  file: string | null
+  level: string
+  entries: LogEntry[]
+  more: boolean
 }

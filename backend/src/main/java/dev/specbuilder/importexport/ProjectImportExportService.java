@@ -25,6 +25,8 @@ import java.util.*;
 @Service
 public class ProjectImportExportService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ProjectImportExportService.class);
+
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final ProjectService projects;
@@ -301,6 +303,9 @@ public class ProjectImportExportService {
                 p.description(), p.defaultImplementationStyle(), Boolean.TRUE.equals(p.allowCircularReferences()),
                 p.dtoSuffix(), p.dtoPackage(), p.dtoStyle()))).id();
         fill(projectId, data);
+        log.info("Project '{}' imported: {} payloads, {} endpoints, {} error codes", name,
+                data.payloads() == null ? 0 : data.payloads().size(), data.endpoints() == null ? 0 : data.endpoints().size(),
+                data.errorCodes() == null ? 0 : data.errorCodes().size());
         return projects.get(projectId);
     }
 
@@ -312,6 +317,7 @@ public class ProjectImportExportService {
     @Transactional
     public void loadInto(UUID projectId, ProjectExport data, boolean settings) {
         ProjectData p = data.project();
+        log.debug("Loading '{}' into project {} (settings too: {})", p.name(), projectId, settings);
         if (settings) {
             prefixed("project", () -> projects.update(projectId, new ProjectRequest(p.name(), p.basePackage(), p.version(),
                     p.description(), p.defaultImplementationStyle(), Boolean.TRUE.equals(p.allowCircularReferences()),

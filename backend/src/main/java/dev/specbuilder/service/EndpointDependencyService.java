@@ -52,6 +52,8 @@ import java.util.*;
 @Service
 public class EndpointDependencyService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(EndpointDependencyService.class);
+
     /** {@code usedAs}: why the endpoint needs it, e.g. "request body", "inside Order (items)". */
     public record ObjectDependency(UUID id, String name, String role, boolean fromLibrary, int fieldCount, List<String> usedAs) {
     }
@@ -318,6 +320,8 @@ public class EndpointDependencyService {
             }
         }
         files.put("README.md", readme(project, e, view, code, withCode, folder));
+        log.info("Bundle of '{}' in '{}': {} objects, {} error codes, {} services, code {}", e.name(), project.name(), view.objects().size(),
+                view.errorCodes().size(), view.services().size(), withCode ? "included" : code ? "left out (it has errors)" : "not asked for");
 
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipArchiveOutputStream zip = new ZipArchiveOutputStream(bytes)) {
@@ -407,6 +411,7 @@ public class EndpointDependencyService {
         }
         endpoint.getResponses().sort(Comparator.comparing(ResponseDefinition::getStatusCode));
         endpoint.getProject().touch();
+        log.info("Endpoint '{}': error responses added for {}", endpoint.getName(), v.missingErrorStatuses());
         return v.missingErrorStatuses();
     }
 }

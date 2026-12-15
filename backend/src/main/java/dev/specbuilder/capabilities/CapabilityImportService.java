@@ -34,6 +34,8 @@ import java.util.stream.Collectors;
 @Transactional
 public class CapabilityImportService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(CapabilityImportService.class);
+
     public enum Severity { ERROR, DUPLICATE, OVERLAP, WARNING, INFO }
 
     public enum FindingType { MATCH, SAME_CODE, SIMILAR_NAME, CONTAINED_NAME, SIMILAR_DESCRIPTION, API_ALREADY_LINKED,
@@ -129,6 +131,8 @@ public class CapabilityImportService {
         draft.setNodes(JSON.writeValueAsString(nodes));
         draft.setWarnings(parsed.warnings().isEmpty() ? null : JSON.writeValueAsString(parsed.warnings()));
         imports.save(draft);
+        log.info("Capability file '{}' read ({}{}): {} capabilities, {} warning(s)", fileName, parsed.format(),
+                parsed.sheet() == null ? "" : ", sheet " + parsed.sheet(), nodes.size(), parsed.warnings().size());
         return view(draft);
     }
 
@@ -271,6 +275,8 @@ public class CapabilityImportService {
             }
         }
         Result result = new Result(created, merged, skippedCount, linked);
+        log.info("Capability import '{}' applied: {} created, {} merged, {} skipped, {} API links", draft.getFileName(), created, merged,
+                skippedCount, linked);
         draft.setResult(JSON.writeValueAsString(result));
         draft.setStatus(CapabilityImport.Status.APPLIED);
         draft.touch();

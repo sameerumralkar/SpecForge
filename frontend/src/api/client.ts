@@ -4,7 +4,7 @@ import type {
   AppUser, AppUserRequest, AuditEvent, Change, ChangeKind, ItemKind, ProjectVersions, VersionHistoryEntry, Flow, FlowRequest,
   DatabaseDesign, DbDialect, DbTable, DbView, TableDef, ViewDef,
   CodeView, DiagramsView, ErrorCode, Field, FieldDefinition, ErrorCodeRequest, ErrorLink, GenerationDiff, ImportResult, Rule, RuleChain, RuleRequest, Snapshot, SnapshotKind, SpecsView,
-  EndpointDependencies, CodeLibrariesView,
+  EndpointDependencies, CodeLibrariesView, LogsView,
   Capability, CapabilityApi, CapabilityRequest, CapabilityImport, CapabilityImportItem, ImportNode, ReportData, ReportId, CapabilityMap, LibraryView, LibrarySelection, CopyResult,
 } from './types'
 
@@ -32,6 +32,8 @@ export class ApiError extends Error {
   readonly code: string | null
   readonly changeId: string | null
   readonly projectId: string | null
+  /** The server's id for the request (X-Request-Id): find it in Administration -> Logs. */
+  requestId: string | null = null
 
   constructor(status: number, message: string, errors: FieldError[] = [], usages: PayloadUsage[] = [], duplicates: Duplicate[] = [],
     code: string | null = null, changeId: string | null = null, projectId: string | null = null) {
@@ -92,8 +94,10 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
       window.dispatchEvent(new Event(SIGNED_OUT_EVENT))
     }
     const j = (json ?? {}) as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
-    throw new ApiError(response.status, j.detail ?? `Request failed (${response.status})`, j.errors ?? [], j.usages ?? [], j.duplicates ?? [],
+    const error = new ApiError(response.status, j.detail ?? `Request failed (${response.status})`, j.errors ?? [], j.usages ?? [], j.duplicates ?? [],
       j.code ?? null, j.changeId ?? null, j.projectId ?? null)
+    error.requestId = j.requestId ?? response.headers?.get?.('X-Request-Id') ?? null
+    throw error
   }
   return json as T
 }
@@ -255,6 +259,14 @@ export const api = {
   reorderRules: (projectId: string, endpointId: string, ruleIds: string[]) =>
     request<RuleChain>('PUT', `${p(projectId)}/endpoints/${endpointId}/rules/order`, { ruleIds }),
 
+  // ---- the server's log
+  logs: (filter: { level?: string; text?: string; requestId?: string; limit?: number }) => {
+    const q = new URLSearchParams()
+    Object.entries(filter).forEach(([k, v]) => { if (v !== undefined && v !== '') q.set(k, String(v)) })
+    return request<LogsView>('GET', `/api/admin/logs${q.size ? `?${q}` : ''}`)
+  },
+  setLogLevel: (level: 'INFO' | 'DEBUG') => request<{ level: string }>('PUT', '/api/admin/logs/level', { level }),
+
   // ---- what an endpoint depends on, and the libraries of the generated code
   dependencies: (projectId: string, endpointId: string) =>
     request<EndpointDependencies>('GET', `${p(projectId)}/endpoints/${endpointId}/dependencies`),
@@ -285,6 +297,8 @@ export const downloads = {
   codeZip: (projectId: string) => `${p(projectId)}/generate/code.zip`,
   diagramsZip: (projectId: string) => `${p(projectId)}/generate/diagrams.zip`,
   exportProject: (projectId: string) => `${p(projectId)}/export`,
+  /** The server's current log file. */
+  logFile: () => '/api/admin/logs/file',
   /** One endpoint with everything it depends on: spec, self-contained schemas, dependencies and (with code) its own project. */
   endpointBundle: (projectId: string, endpointId: string, code = true) =>
     `${p(projectId)}/generate/endpoints/${endpointId}/bundle.zip${code ? '' : '?code=false'}`,

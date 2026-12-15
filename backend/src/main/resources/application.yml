@@ -19,6 +19,24 @@ spring:
 server:
   port: 8080
 
+# The log: every API call (one line, with its request id), sign-ins and administration (the audit), what each feature
+# did, and every error with its stack trace. Written to the console and to data/logs/specforge.log, which rolls over at
+# 20 MB and is kept 14 days. Each line names the user and the request: [maya|3f2a9c1b]. Administration -> Logs shows it.
+logging:
+  file:
+    name: ${specforge.data-dir:./data}/logs/specforge.log
+  logback:
+    rollingpolicy:
+      max-file-size: 20MB
+      max-history: 14
+      total-size-cap: 500MB
+  pattern:
+    level: "%5p [%X{user:--}|%X{requestId:--}]"
+    file: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5p [%X{user:--}|%X{requestId:--}] %-40.40logger{39} : %m%n%wEx"
+  level:
+    # DEBUG adds every read and more detail; Administration -> Logs can switch it on until the next restart.
+    dev.specbuilder: INFO
+
 management:
   endpoints:
     web:

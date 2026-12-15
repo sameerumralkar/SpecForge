@@ -42,8 +42,8 @@ cd frontend && npm install && npm run dev  # UI on http://localhost:5173 (calls 
 Tests:
 
 ```bash
-cd backend && mvn test        # 232 tests; see the notes below
-cd frontend && npm test       # 144 component and unit tests (Vitest + Testing Library)
+cd backend && mvn test        # 238 tests; see the notes below
+cd frontend && npm test       # 149 component and unit tests (Vitest + Testing Library)
 ```
 
 - The PostgreSQL and Oracle tests need Docker, and are skipped without it.
@@ -71,6 +71,15 @@ To use PostgreSQL instead:
 docker compose up -d
 cd backend && mvn spring-boot:run -Dspring-boot.run.profiles=postgres
 ```
+
+### Logging
+
+SpecForge logs every API call (with a request id, also sent back in `X-Request-Id` and in error responses), sign-ins and
+administration (the audit), what each feature does, and errors with stack traces. It logs to the console and to
+`${specforge.data-dir}/logs/specforge.log`, rolling at 20 MB and kept 14 days; see `logging` in `application.yml`.
+Lines look like `2026-12-15T10:00:00.000+08:00  INFO [maya|3f2a9c1b] dev.specbuilder.request : POST /api/projects -> 201
+in 35 ms`. Admins read, filter and download the log under **Administration → Logs**, and can switch `dev.specbuilder`
+to DEBUG there until the next restart (or set `logging.level.dev.specbuilder=DEBUG`).
 
 ### Oracle
 

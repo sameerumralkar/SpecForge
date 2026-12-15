@@ -28,6 +28,8 @@ import java.util.UUID;
 @Service
 public class CodeService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(CodeService.class);
+
     private static final FileTime FIXED_TIME = FileTime.fromMillis(315532800000L); // 1980-01-01, for byte-identical zips
 
     private final SnapshotService snapshots;
@@ -50,11 +52,14 @@ public class CodeService {
     }
 
     public CodeView preview(UUID projectId) {
+        long start = System.nanoTime();
         ProjectSnapshot project = snapshots.load(projectId);
         CodeGenerator.Output output = generator.render(project);
         List<Problem> problems = new ArrayList<>(ruleProblems(project));
         problems.addAll(output.result().problems());
         boolean ready = problems.stream().noneMatch(p -> p.severity() == Problem.Severity.ERROR);
+        log.debug("Code preview of '{}': {} files, {} problem(s), {} ms", project.name(), output.result().files().size(), problems.size(),
+                (System.nanoTime() - start) / 1_000_000);
         List<CodeView.CodeFile> files = output.result().files().stream()
                 .map(f -> new CodeView.CodeFile(f.path(), language(f.path()), f.content())).toList();
         return new CodeView(output.targetName(), ready, files, output.endpointFiles(), problems);
@@ -68,8 +73,10 @@ public class CodeService {
         problems.addAll(output.result().problems());
         List<Problem> errors = problems.stream().filter(p -> p.severity() == Problem.Severity.ERROR).toList();
         if (!errors.isEmpty()) {
+            log.info("Code download of '{}' refused: {} error(s), first: {}", project.name(), errors.size(), errors.getFirst().message());
             throw new CodeNotReadyException(errors);
         }
+        log.info("Code download of '{}': {} files, {} warning(s)", project.name(), output.result().files().size(), problems.size());
         Map<String, String> downloaded = new TreeMap<>();
         output.result().files().forEach(f -> downloaded.put(f.path(), f.content()));
         generations.record(projectId, GenerationSnapshot.Kind.CODE, GenerationSnapshot.Reason.DOWNLOAD, downloaded);

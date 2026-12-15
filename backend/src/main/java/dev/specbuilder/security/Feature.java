@@ -37,6 +37,7 @@ public enum Feature {
     REFERENCE_DATA_ADMIN("Administration", "Manage channels, segments and entities", "The values that classify capabilities."),
     APPLICATION_ADMIN("Administration", "Manage applications and repositories", "The applications and repositories endpoints are assigned to."),
     AUDIT_VIEW("Administration", "View the audit log", "Sign-ins, approvals and administration, with who and when."),
+    LOG_VIEW("Administration", "View the server logs", "Read and download SpecForge's log, and turn on detailed logging for a while."),
 
     // Editions: offered only where the edition provides them (see enableEdition)
     BITBUCKET_PUSH("Integrations", "Push code to Bitbucket", "Set a project's Bitbucket repository, and push its generated code there as a pull request."),

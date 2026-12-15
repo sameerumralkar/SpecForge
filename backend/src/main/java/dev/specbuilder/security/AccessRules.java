@@ -59,6 +59,8 @@ public final class AccessRules {
         rule("*", "/api/admin/roles/**", Need.of(Feature.ROLE_ADMIN));
         rule("*", "/api/admin/users/**", Need.of(Feature.USER_ADMIN));
         rule("*", "/api/admin/audit/**", Need.of(Feature.AUDIT_VIEW));
+        rule("*", "/api/admin/logs", Need.of(Feature.LOG_VIEW));
+        rule("*", "/api/admin/logs/**", Need.of(Feature.LOG_VIEW));
         rule("*", "/api/admin/**", Need.deny());
 
         rule("GET", "/api/reference-data/**", Need.signedIn());

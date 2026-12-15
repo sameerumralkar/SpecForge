@@ -26,6 +26,8 @@ import java.util.zip.ZipOutputStream;
 @Service
 public class SpecService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SpecService.class);
+
     /** Zip entries get a fixed timestamp so the same project always gives the same bytes. */
     private static final FileTime FIXED_TIME = FileTime.fromMillis(315532800000L); // 1980-01-01
 
@@ -55,7 +57,12 @@ public class SpecService {
 
     public SpecsView specs(UUID projectId) {
         ProjectSnapshot project = snapshots.load(projectId);
-        return new SpecsView(view(OpenApiGenerator.ID, openApi(project)), view(AsyncApiGenerator.ID, asyncApi(project)));
+        GenerationResult open = openApi(project);
+        GenerationResult async = asyncApi(project);
+        if (!open.problems().isEmpty() || !async.problems().isEmpty()) {
+            log.debug("Specs of '{}': {} OpenAPI and {} AsyncAPI problem(s)", project.name(), open.problems().size(), async.problems().size());
+        }
+        return new SpecsView(view(OpenApiGenerator.ID, open), view(AsyncApiGenerator.ID, async));
     }
 
     /** One generated file by name (openapi.yaml, asyncapi.json, …), or null if the project has none. */
@@ -70,6 +77,7 @@ public class SpecService {
         List<GeneratedFile> files = new ArrayList<>(openApi(project).files());
         files.addAll(asyncApi(project).files());
         files.sort(Comparator.comparing(GeneratedFile::path));
+        log.info("Spec download of '{}': {} files", project.name(), files.size());
         java.util.Map<String, String> downloaded = new java.util.TreeMap<>();
         files.forEach(f -> downloaded.put(f.path(), f.content()));
         generations.record(projectId, GenerationSnapshot.Kind.SPECS, GenerationSnapshot.Reason.DOWNLOAD, downloaded);

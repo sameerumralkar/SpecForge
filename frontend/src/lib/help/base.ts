@@ -445,6 +445,12 @@ export const BASE_HELP: HelpBundle = {
     'expression': 'A calculation using fields, values, operators and functions, e.g. sum(items[].quantity * items[].unitPrice).',
     'expression syntax': 'Fields, values, operators (== != < > and or not + - * /) and functions such as now(), sum() and oneOf().',
     'service name': 'The other service to call, e.g. customer-service. A REST client is generated for it.',
+    // Administration -> Logs
+    'at least': 'The least serious entries to show: ERROR only, WARN and up, INFO and up, or DEBUG (everything; only there while detailed logging is on).',
+    'containing': 'Show entries containing this text anywhere: a user, a project, an action such as SIGN_IN_FAILED, an error.',
+    'request': 'Show one request: every line logged while it ran. Error messages in SpecForge give it as "Reference".',
+    'follow': 'Refresh every 5 seconds, to watch what happens.',
+    'detailed logging': 'Also log every read and more detail of what each feature does, until SpecForge restarts. Turn it on to chase a problem.',
     'url': 'The path to call on that service, e.g. /customers/{customerId}; {names} come from fields or parameters.',
     'response payload (optional)': 'The payload the other service answers with.',
     'other libraries (maven coordinates, one per line)': 'Any other library for the generated pom.xml: group:artifact for one Spring Boot manages, group:artifact:version otherwise, with :runtime, :provided or :test for a scope.',

@@ -19,6 +19,8 @@ import java.util.Base64;
 @Component
 public class ExternalAuthenticators {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ExternalAuthenticators.class);
+
     /** Who Bitbucket says the person is. */
     public record Identity(String username, String displayName, String email) {
     }
@@ -47,12 +49,17 @@ public class ExternalAuthenticators {
                 .header("Authorization", "Basic " + Base64.getEncoder().encodeToString((username + ":" + password).getBytes(StandardCharsets.UTF_8)))
                 .GET().build();
         HttpResponse<String> response;
+        long start = System.nanoTime();
         try (HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(b.getTimeoutSeconds())).build()) {
             response = client.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (Exception e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            log.warn("Bitbucket sign-in check for {} failed: {} at {}{}", username, e.toString(), base, path);
             throw new BitbucketUnavailable("Bitbucket didn't answer (" + e.getClass().getSimpleName() + ")", e);
         }
+        // Never the password or token: only who, where and what Bitbucket said.
+        log.debug("Bitbucket sign-in check for {}: {} {} in {} ms", username, base + path, response.statusCode(),
+                (System.nanoTime() - start) / 1_000_000);
         if (response.statusCode() == 401 || response.statusCode() == 403 || response.statusCode() == 404) {
             throw new BadCredentialsException("Bitbucket refused the credentials (" + response.statusCode() + ")");
         }

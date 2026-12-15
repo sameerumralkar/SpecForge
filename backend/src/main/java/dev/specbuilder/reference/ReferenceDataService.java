@@ -50,9 +50,16 @@ public class ReferenceDataService {
     }
 
     private final ReferenceValueRepository values;
+    /** Admins' changes to the lists go into the audit log (and so the application log). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private dev.specbuilder.security.AuditService audit;
 
     public ReferenceDataService(ReferenceValueRepository values) {
         this.values = values;
+    }
+
+    private void audit(String action, ReferenceKind kind, String code, String details) {
+        if (audit != null) audit.record(action, kind.name().toLowerCase(java.util.Locale.ROOT) + " " + code, details);
     }
 
     @Transactional(readOnly = true)
@@ -78,6 +85,7 @@ public class ReferenceDataService {
         if (request.position() == null) v.setPosition(all.size());
         values.save(v);
         renumber(kind, v);
+        audit("REFERENCE_VALUE_ADDED", kind, v.getCode(), v.getLabel());
         return view(v);
     }
 
@@ -98,6 +106,8 @@ public class ReferenceDataService {
             }
         }
         renumber(kind, v);
+        audit("REFERENCE_VALUE_CHANGED", kind, v.getCode(), (before.equals(v.getCode()) ? "" : "renamed from " + before + "; ")
+                + (v.isActive() ? "active" : "retired") + (v.getParentCode() == null ? "" : "; application " + v.getParentCode()));
         return view(v);
     }
 
@@ -118,6 +128,7 @@ public class ReferenceDataService {
                     + ": retire it (make it inactive) instead, or remove it from them first");
         }
         values.delete(v);
+        audit("REFERENCE_VALUE_DELETED", kind, v.getCode(), null);
     }
 
     /**

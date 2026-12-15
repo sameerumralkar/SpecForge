@@ -27,6 +27,8 @@ import java.util.regex.Pattern;
 @Transactional
 public class DatabaseService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DatabaseService.class);
+
     public record TableView(UUID id, int position, String name, String description, String object, List<ColumnDef> columns,
                             List<IndexDef> indexes, List<String> referencedBy) {
     }
@@ -509,6 +511,7 @@ public class DatabaseService {
                         e.getValue(), indexes));
             }
         }
+        log.info("Database design made from objects: {} table(s) created {}, {} skipped {}", created.size(), created, skipped.size(), skipped);
         return new FromObjectsResult(created, skipped, view(projectId));
     }
 

@@ -25,6 +25,8 @@ import java.util.stream.Collectors;
 @Transactional
 public class ProjectService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ProjectService.class);
+
     private static final Pattern VERSION = Pattern.compile("[0-9A-Za-z][0-9A-Za-z.+_-]*");
 
     private final ProjectRepository projects;
@@ -56,6 +58,7 @@ public class ProjectService {
         Project project = new Project();
         apply(project, request, true);
         projects.save(project);
+        log.info("Project '{}' created ({})", project.getName(), project.getId());
         return view(project);
     }
 
@@ -71,9 +74,11 @@ public class ProjectService {
 
     /** Deletes the project and everything in it. */
     public void delete(UUID id) {
-        if (require(id).isLibrary()) {
+        Project doomed = require(id);
+        if (doomed.isLibrary()) {
             throw ValidationErrors.single("id", "the shared library can't be deleted; delete its items instead");
         }
+        log.info("Project '{}' ({}) deleted{}", doomed.getName(), id, doomed.isDraft() ? " (a working copy)" : "");
         em.flush();
         // Clear payload-to-payload references first so the cascading delete never trips over them.
         String inProject = "(select id from payload where project_id = :id)";
