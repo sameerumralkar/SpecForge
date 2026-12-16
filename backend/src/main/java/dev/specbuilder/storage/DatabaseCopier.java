@@ -176,7 +176,9 @@ public final class DatabaseCopier {
             Object v = row[i];
             int p = i + 1;
             if (v == null) {
-                ps.setNull(p, c.type() == Types.OTHER ? Types.VARCHAR : c.type());
+                // PostgreSQL reports uuid as OTHER and refuses a VARCHAR null in it; an untyped null fits.
+                boolean uuidColumn = c.type() == Types.OTHER && c.typeName().equalsIgnoreCase("UUID");
+                ps.setNull(p, uuidColumn ? Types.OTHER : c.type() == Types.OTHER ? Types.VARCHAR : c.type());
             } else if (c.type() == Types.BINARY || c.type() == Types.VARBINARY) {
                 ps.setBytes(p, bytes(v));
             } else if (c.typeName().equalsIgnoreCase("UUID")) {
