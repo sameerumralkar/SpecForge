@@ -37,6 +37,20 @@ public final class FieldMatcher {
     private FieldMatcher() {
     }
 
+    /**
+     * Whether the names say the two fields mean different things: the same test {@link #compare} uses for
+     * {@code blockedBy}, from the names alone, so it can be asked without keeping a comparison for every pair.
+     */
+    public static boolean differ(FieldProfile a, FieldProfile b) {
+        return differ(NameTokens.expand(a.name()), a.objectName(), NameTokens.expand(b.name()), b.objectName());
+    }
+
+    /** The same, from names already split into words (to ask it of many pairs). */
+    public static boolean differ(List<String> wordsA, String objectA, List<String> wordsB, String objectB) {
+        if (NameTokens.distinction(wordsA, wordsB) != null) return true;
+        return differingWords(concepts(wordsA), concepts(wordsB), objectA, objectB) != null;
+    }
+
     public static Match compare(FieldProfile a, FieldProfile b) {
         List<Evidence> ev = new ArrayList<>();
         List<String> conflicts = new ArrayList<>();

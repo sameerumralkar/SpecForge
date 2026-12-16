@@ -33,6 +33,12 @@ public class AnalysisService {
     static final JsonMapper JSON = JsonMapper.builder().build();
     /** Words so common that grouping by them alone compares nearly everything with everything. */
     private static final int MAX_BLOCK = 3000;
+    /**
+     * The most matches kept for one field: its strongest. A pair stays if it is among the strongest of either field.
+     * Without a limit, a name shared by many objects (1,500 entities each with a status) yields a match for every pair,
+     * over a million, more than memory holds or anyone can review; grouping still joins them through the links kept.
+     */
+    static final int MAX_MATCHES_PER_FIELD = 25;
 
     private final DiscoveredObjects objects;
     private final DiscoveredFields fields;
@@ -171,40 +177,51 @@ public class AnalysisService {
     /** Pure: the candidates for these profiles. */
     Result analyse(List<FieldProfile> profiles, Map<UUID, ObjectProfile> objectProfiles) {
         // Group fields by the words of their names (a bare "id" also by its object's first word).
-        Map<String, List<FieldProfile>> blocks = new HashMap<>();
+        Map<String, List<FieldProfile>> blocks = new TreeMap<>();
+        Map<UUID, Set<String>> keysOf = new HashMap<>();
         for (FieldProfile p : profiles) {
             Set<String> keys = new HashSet<>(FieldMatcher.concepts(NameTokens.expand(p.name())));
             List<String> obj = FieldMatcher.concepts(NameTokens.expand(p.objectName()));
             if (keys.size() <= 1 && !obj.isEmpty()) keys.add(obj.getFirst());
             for (String k : keys) blocks.computeIfAbsent(k, x -> new ArrayList<>()).add(p);
+            keysOf.put(p.id(), keys);
         }
-        Map<String, Produced> produced = new HashMap<>();
-        Set<String> seen = new HashSet<>();
-        Set<String> differ = new HashSet<>(); // pairs known to mean different things: never in one group
+        // Each field keeps its strongest matches only (weakest first in its queue, so the weakest is dropped).
+        Comparator<Produced> weakerFirst = Comparator.comparingDouble((Produced p) -> p.match().score())
+                .thenComparing((Produced p) -> pairKey(p.a(), p.b()), Comparator.reverseOrder());
+        Map<UUID, PriorityQueue<Produced>> strongest = new HashMap<>();
         int pairs = 0;
         boolean useAdvisors = properties.getAi().isEnabled() && !advisors.isEmpty();
-        for (List<FieldProfile> block : blocks.values()) {
+        for (Map.Entry<String, List<FieldProfile>> e : blocks.entrySet()) {
+            List<FieldProfile> block = e.getValue();
             if (block.size() < 2 || block.size() > MAX_BLOCK) continue;
             for (int i = 0; i < block.size(); i++) {
                 for (int j = i + 1; j < block.size(); j++) {
                     FieldProfile a = block.get(i), b = block.get(j);
                     if (a.objectId().equals(b.objectId())) continue;
-                    String pair = pairKey(a.id(), b.id());
-                    if (!seen.add(pair)) continue;
+                    // A pair sharing several words is compared once: in the first block (by word) they share.
+                    if (!e.getKey().equals(firstShared(keysOf.get(a.id()), keysOf.get(b.id())))) continue;
                     pairs++;
                     FieldMatcher.Match m = FieldMatcher.compare(a, b);
-                    if (m.blockedBy() != null) differ.add(pair);
                     if (useAdvisors && m.confidence() != null) m = advise(a, b, m);
                     if (m.confidence() == null) continue;
                     FieldProfile first = a.id().compareTo(b.id()) < 0 ? a : b, second = first == a ? b : a;
-                    produced.put(pair, new Produced(first.id(), second.id(), m, sha(first.evidenceKey() + "||" + second.evidenceKey()), null));
+                    Produced p = new Produced(first.id(), second.id(), m, sha(first.evidenceKey() + "||" + second.evidenceKey()), null);
+                    keep(strongest.computeIfAbsent(a.id(), k -> new PriorityQueue<>(weakerFirst)), p, weakerFirst);
+                    keep(strongest.computeIfAbsent(b.id(), k -> new PriorityQueue<>(weakerFirst)), p, weakerFirst);
                 }
             }
         }
+        Map<String, Produced> produced = new HashMap<>();
+        for (PriorityQueue<Produced> q : strongest.values()) for (Produced p : q) produced.putIfAbsent(pairKey(p.a(), p.b()), p);
+        strongest.clear();
         // Proposed canonical names: one per group of fields linked by medium or high matches.
         Map<UUID, FieldProfile> byId = new HashMap<>();
         profiles.forEach(p -> byId.put(p.id(), p));
-        Map<UUID, List<FieldProfile>> groups = group(produced.values(), differ, byId);
+        Map<UUID, List<String>> words = new HashMap<>();
+        Map<UUID, List<FieldProfile>> groups = group(produced.values(), (x, y) -> FieldMatcher.differ(
+                words.computeIfAbsent(x, k -> NameTokens.expand(byId.get(k).name())), byId.get(x).objectName(),
+                words.computeIfAbsent(y, k -> NameTokens.expand(byId.get(k).name())), byId.get(y).objectName()), byId);
         Map<UUID, String> nameOf = new HashMap<>();
         Map<UUID, UUID> groupOf = new HashMap<>();
         for (Map.Entry<UUID, List<FieldProfile>> g : groups.entrySet()) {
@@ -286,7 +303,8 @@ public class AnalysisService {
      * Groups fields linked by medium or high matches, strongest first; two groups are never joined when any of their
      * fields are known to differ (so street matching both line1 and line2 does not make line1 and line2 one thing).
      */
-    static Map<UUID, List<FieldProfile>> group(Collection<Produced> produced, Set<String> differ, Map<UUID, FieldProfile> byId) {
+    static Map<UUID, List<FieldProfile>> group(Collection<Produced> produced, java.util.function.BiPredicate<UUID, UUID> differ,
+                                               Map<UUID, FieldProfile> byId) {
         List<Produced> links = produced.stream().filter(p -> p.match().confidence() != FieldMatcher.Confidence.LOW)
                 .sorted(Comparator.comparingDouble((Produced p) -> -p.match().score()).thenComparing(p -> pairKey(p.a(), p.b()))).toList();
         Map<UUID, Set<UUID>> members = new HashMap<>();
@@ -296,7 +314,7 @@ public class AnalysisService {
             if (ga == gb) continue;
             boolean clash = false;
             for (UUID x : ga) {
-                for (UUID y : gb) if (differ.contains(pairKey(x, y))) { clash = true; break; }
+                for (UUID y : gb) if (differ.test(x, y)) { clash = true; break; }
                 if (clash) break;
             }
             if (clash) continue;
@@ -311,6 +329,22 @@ public class AnalysisService {
             out.put(root, g.stream().map(byId::get).toList());
         }
         return out;
+    }
+
+    /** Keeps {@code p} if it is among the field's strongest {@link #MAX_MATCHES_PER_FIELD} matches. */
+    private static void keep(PriorityQueue<Produced> q, Produced p, Comparator<Produced> weakerFirst) {
+        if (q.size() < MAX_MATCHES_PER_FIELD) q.add(p);
+        else if (weakerFirst.compare(p, q.peek()) > 0) {
+            q.poll();
+            q.add(p);
+        }
+    }
+
+    /** The first word (alphabetically) two fields' blocks share. */
+    private static String firstShared(Set<String> a, Set<String> b) {
+        String first = null;
+        for (String k : a) if (b.contains(k) && (first == null || k.compareTo(first) < 0)) first = k;
+        return first;
     }
 
     static String pairKey(UUID a, UUID b) {
