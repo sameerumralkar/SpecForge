@@ -76,6 +76,27 @@ public final class AccessRules {
 
         rule("GET", "/api/reports/**", Need.of(Feature.REPORTS_VIEW));
 
+        // Repository intelligence: reading needs INTEL_VIEW (repository content is confidential); managing repositories
+        // and scans needs REPOSITORY_MANAGE.
+        rule("GET", "/api/intel/**", Need.of(Feature.INTEL_VIEW));
+        rule(W, "/api/intel/repositories", Need.of(Feature.REPOSITORY_MANAGE));
+        rule(W, "/api/intel/repositories/**", Need.of(Feature.REPOSITORY_MANAGE));
+        rule(W, "/api/intel/scans/**", Need.of(Feature.REPOSITORY_MANAGE));
+        rule(W, "/api/intel/analysis/**", Need.of(Feature.STANDARDS_REVIEW));
+        rule("*", "/api/intel/**", Need.deny());
+
+        // The canonical registry: approved definitions are standards anyone may read; what repositories they map to
+        // (repository content) needs INTEL_VIEW, which the service also checks. Changing needs CANONICAL_EDIT, deciding
+        // CANONICAL_APPROVE.
+        rule("GET", "/api/canonical/discovered/**", Need.of(Feature.INTEL_VIEW));
+        rule("GET", "/api/canonical/**", Need.of(Feature.PROJECT_VIEW));
+        rule("POST", "/api/canonical/versions/{id}/approve", Need.of(Feature.CANONICAL_APPROVE));
+        rule("POST", "/api/canonical/versions/{id}/reject", Need.of(Feature.CANONICAL_APPROVE));
+        rule("POST", "/api/canonical/mappings/{kind}/{id}/approve", Need.of(Feature.CANONICAL_APPROVE));
+        rule("POST", "/api/canonical/mappings/{kind}/{id}/reject", Need.of(Feature.CANONICAL_APPROVE));
+        rule(W, "/api/canonical/**", Need.of(Feature.CANONICAL_EDIT));
+        rule("*", "/api/canonical/**", Need.deny());
+
         rule("GET", "/api/projects/{id}/generate/**", Need.of(Feature.CODE_DOWNLOAD));
         rule(W, "/api/projects/{id}/generations/**", Need.of(Feature.CODE_DOWNLOAD));
         rule("POST", "/api/projects/{id}/library/use", Need.of(Feature.OBJECT_EDIT));
@@ -89,6 +110,8 @@ public final class AccessRules {
         rule(W, "/api/projects/{id}/flows/**", Need.of(Feature.ENDPOINT_EDIT));
         rule(W, "/api/projects/{id}/database/**", Need.of(Feature.DATABASE_EDIT));
         rule(W, "/api/projects/{id}/payloads/**", Need.of(Feature.OBJECT_EDIT));
+        rule(W, "/api/projects/{id}/canonical-objects", Need.of(Feature.OBJECT_EDIT));
+        rule(W, "/api/projects/{id}/canonical-objects/**", Need.of(Feature.OBJECT_EDIT));
         rule(W, "/api/projects/{id}/field-definitions/**", Need.of(Feature.FIELD_INVENTORY_EDIT));
         rule(W, "/api/projects/{id}/error-codes/**", Need.of(Feature.ERROR_CODE_EDIT));
         rule("POST", "/api/projects", Need.of(Feature.PROJECT_CREATE));

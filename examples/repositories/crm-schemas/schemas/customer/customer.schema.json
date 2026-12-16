@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.acme.example/crm/customer.schema.json",
+  "title": "Customer",
+  "description": "A CRM customer record.",
+  "type": "object",
+  "required": ["customerIdentifier", "name"],
+  "properties": {
+    "customerIdentifier": { "type": "string", "maxLength": 12, "pattern": "^[0-9]{12}$", "description": "Customer number (CIF)" },
+    "name": { "type": "string", "maxLength": 140 },
+    "phone": { "type": ["string", "null"], "description": "Mobile number" },
+    "email": { "type": "string", "format": "email", "maxLength": 254 },
+    "dob": { "type": "string", "format": "date" },
+    "creditLimit": { "type": "number", "multipleOf": 0.01, "minimum": 0 },
+    "address": { "$ref": "../common/address.schema.json" },
+    "accounts": { "type": "array", "items": { "$ref": "#/$defs/AccountRef" } }
+  },
+  "$defs": {
+    "AccountRef": {
+      "type": "object",
+      "required": ["accountNo"],
+      "properties": {
+        "accountNo": { "type": "string", "maxLength": 16 },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3 }
+      }
+    },
+    "Cif": { "type": "string", "pattern": "^[0-9]{12}$" }
+  }
+}

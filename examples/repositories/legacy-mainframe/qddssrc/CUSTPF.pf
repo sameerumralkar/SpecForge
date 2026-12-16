@@ -1,0 +1,4 @@
+     A          R CUSTREC
+     A            CUSTID        12A         TEXT('CUSTOMER ID')
+     A            CUSTNAME      40A         TEXT('CUSTOMER NAME')
+     A          K CUSTID

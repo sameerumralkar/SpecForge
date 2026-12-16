@@ -48,6 +48,23 @@ specbuilder:
   seed-sample: true
 
 specforge:
+  intel:
+    # Where Git repositories are cloned for scanning (one folder per repository).
+    workspace: ${specforge.data-dir:./data}/repositories
+    # Folders local repositories may be in. Empty: any folder while sign-in is off; none while it is on.
+    local-roots: []
+    # Scans at a time; each runs on a low-priority thread.
+    scan-threads: 1
+    # Tokens for private Git repositories, by name; give the token from the environment, never here in plain text:
+    # git-credentials:
+    #   bitbucket:
+    #     username: x-token-auth
+    #     token: ${BITBUCKET_SCAN_TOKEN:}
+    # An optional AI adviser for the semantic analysis (a SemanticAdvisor bean; none is built in). Off: matching is
+    # deterministic only. An adviser that sends field definitions outside the server also needs allow-external.
+    ai:
+      enabled: false
+      allow-external: false
   # Sign-in and role-based access. Built-in accounts always work; Bitbucket sign-in is turned on below.
   # enabled: false turns sign-in off (one person on their own computer): no sign-in, no approval.
   auth:

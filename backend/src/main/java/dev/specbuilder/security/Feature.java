@@ -39,6 +39,13 @@ public enum Feature {
     AUDIT_VIEW("Administration", "View the audit log", "Sign-ins, approvals and administration, with who and when."),
     LOG_VIEW("Administration", "View the server logs", "Read and download SpecForge's log, and turn on detailed logging for a while."),
 
+    // Repository intelligence
+    INTEL_VIEW("Repository intelligence", "View repository intelligence", "Registered repositories, scans, and the objects and fields discovered in them (repository content is confidential)."),
+    REPOSITORY_MANAGE("Repository intelligence", "Manage and scan repositories", "Register, change and remove repositories, and start or cancel scans."),
+    STANDARDS_REVIEW("Repository intelligence", "Review standardization", "Run the semantic analysis, and accept, reject or merge proposed field and object mappings."),
+    CANONICAL_EDIT("Canonical registry", "Edit the canonical registry", "Create and change draft business domains, canonical fields and objects, propose mappings, and submit them for approval."),
+    CANONICAL_APPROVE("Canonical registry", "Approve canonical definitions", "Approve or reject submitted canonical versions and mappings. Approved versions never change."),
+
     // Editions: offered only where the edition provides them (see enableEdition)
     BITBUCKET_PUSH("Integrations", "Push code to Bitbucket", "Set a project's Bitbucket repository, and push its generated code there as a pull request."),
     AGENT_RUN("Integrations", "Run agents", "Ask SpecForge's agents to design or change a project.");
@@ -87,12 +94,13 @@ public enum Feature {
     }
 
     public static final Set<Feature> VIEWER = EnumSet.of(PROJECT_VIEW, REPORTS_VIEW, CODE_DOWNLOAD);
+    // Makers and checkers see repository intelligence; only admins manage repositories (see MAKER, CHECKER, ADMIN).
 
     public static final Set<Feature> MAKER = union(VIEWER, EnumSet.of(PROJECT_CREATE, PROJECT_SETTINGS, PROJECT_DELETE,
             CAPABILITY_EDIT, ENDPOINT_EDIT, RULE_EDIT, OBJECT_EDIT, FIELD_INVENTORY_EDIT, ERROR_CODE_EDIT, LIBRARY_EDIT, DATABASE_EDIT, CHANGE_SUBMIT,
-            BITBUCKET_PUSH, AGENT_RUN));
+            BITBUCKET_PUSH, AGENT_RUN, INTEL_VIEW, STANDARDS_REVIEW, CANONICAL_EDIT));
 
-    public static final Set<Feature> CHECKER = union(VIEWER, EnumSet.of(CHANGE_APPROVE));
+    public static final Set<Feature> CHECKER = union(VIEWER, EnumSet.of(CHANGE_APPROVE, INTEL_VIEW, CANONICAL_APPROVE));
 
     /** Everything but changing live projects directly: admins go through approval too, unless a role is given DIRECT_EDIT. */
     public static final Set<Feature> ADMIN = union(EnumSet.complementOf(EnumSet.of(DIRECT_EDIT)), EnumSet.noneOf(Feature.class));

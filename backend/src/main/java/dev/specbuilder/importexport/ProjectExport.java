@@ -95,11 +95,23 @@ public record ProjectExport(String format, Integer version, ProjectData project,
     }
 
     /** {@code role} may be left out (older exports): payloads other payloads use as a field type become OBJECTs. */
-    public record PayloadData(String name, String description, String example, List<FieldData> fields, PayloadRole role) {
+    public record PayloadData(String name, String description, String example, List<FieldData> fields, PayloadRole role,
+                              CanonicalRefData canonical) {
 
         public PayloadData(String name, String description, String example, List<FieldData> fields) {
-            this(name, description, example, fields, null);
+            this(name, description, example, fields, null, null);
         }
+
+        public PayloadData(String name, String description, String example, List<FieldData> fields, PayloadRole role) {
+            this(name, description, example, fields, role, null);
+        }
+    }
+
+    /**
+     * A project object that is a copy of a canonical object version: which one, and the hash of what was copied (so a
+     * change made in the project since still shows). Restored on import only where the registry has the object.
+     */
+    public record CanonicalRefData(java.util.UUID objectId, String name, Integer version, String contentHash) {
     }
 
     public record FieldData(String name, FieldType type, FieldType itemType, String refPayload, Boolean required,

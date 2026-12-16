@@ -1,0 +1,104 @@
+openapi: 3.0.3
+info:
+  title: Customer profile API
+  version: 2.1.0
+paths:
+  /profiles:
+    post:
+      operationId: createProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fullName, phoneNo]
+              properties:
+                fullName: { type: string, maxLength: 140 }
+                phoneNo: { type: string, pattern: '^\+[1-9][0-9]{7,14}$' }
+                emailAddr: { type: string, format: email }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerProfile'
+  /profiles/{custId}:
+    get:
+      operationId: getProfile
+      parameters:
+        - { name: custId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerProfile'
+components:
+  schemas:
+    CustomerProfile:
+      description: A customer's profile, as the digital channels see it.
+      type: object
+      required: [custId, fullName]
+      properties:
+        custId:
+          type: string
+          description: Customer number (CIF)
+          maxLength: 12
+          pattern: '^[0-9]{12}$'
+          example: "000123456789"
+        fullName:
+          type: string
+          maxLength: 140
+        phoneNo:
+          type: string
+          nullable: true
+          description: Mobile number, E.164
+        emailAddr:
+          type: string
+          format: email
+        birthDate:
+          type: string
+          format: date
+        segment:
+          $ref: '#/components/schemas/Segment'
+        address:
+          $ref: '#/components/schemas/PostalAddress'
+        preferences:
+          type: object
+          properties:
+            language: { type: string, enum: [en, zh, ms, ta], default: en }
+            marketingConsent: { type: boolean, default: false }
+        relatedProfiles:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/CustomerProfile'
+    PremiumProfile:
+      allOf:
+        - $ref: '#/components/schemas/CustomerProfile'
+        - type: object
+          properties:
+            relationshipManager: { type: string }
+            tier: { type: string, enum: [GOLD, PLATINUM] }
+    Segment:
+      type: string
+      enum: [RETAIL, PREMIER, PRIVATE]
+      x-business-domain: customer
+    PostalAddress:
+      type: object
+      required: [addressLine1, postcode, country]
+      properties:
+        addressLine1: { type: string, maxLength: 100 }
+        addressLine2: { type: string, maxLength: 100 }
+        town: { type: string, maxLength: 60 }
+        postcode: { type: string, maxLength: 10 }
+        country: { type: string, minLength: 2, maxLength: 2, description: ISO 3166-1 alpha-2 }
+    ContactPoint:
+      oneOf:
+        - $ref: '#/components/schemas/PostalAddress'
+        - type: object
+          properties:
+            email: { type: string, format: email }

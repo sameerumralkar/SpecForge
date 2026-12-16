@@ -1,0 +1,28 @@
+openapi: 3.0.3
+info:
+  title: Customer service
+  version: 1.4.0
+paths:
+  /customers/{customerId}:
+    get:
+      operationId: getCustomer
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The customer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerSummary"
+components:
+  schemas:
+    CustomerSummary:
+      type: object
+      required: [customerId]
+      properties:
+        customerId: { type: string, maxLength: 12, description: The bank-wide customer number }
+        customerName: { type: string, maxLength: 140 }

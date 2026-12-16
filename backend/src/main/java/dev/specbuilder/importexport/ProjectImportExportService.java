@@ -37,6 +37,7 @@ public class ProjectImportExportService {
     private final ErrorCodeService errorCodes;
     private final FieldDefinitionService fieldDefinitions;
     private final CapabilityService capabilities;
+    private final dev.specbuilder.intel.registry.SpecReferenceService specReferences;
     private dev.specbuilder.flows.FlowService flows;
     private dev.specbuilder.database.DatabaseService database;
 
@@ -52,8 +53,10 @@ public class ProjectImportExportService {
 
     public ProjectImportExportService(ProjectService projects, ProjectRepository projectRepository, PayloadService payloads,
                                       EndpointService endpoints, RuleService rules, ErrorCodeService errorCodes,
-                                      FieldDefinitionService fieldDefinitions, CapabilityService capabilities) {
+                                      FieldDefinitionService fieldDefinitions, CapabilityService capabilities,
+                                      dev.specbuilder.intel.registry.SpecReferenceService specReferences) {
         this.capabilities = capabilities;
+        this.specReferences = specReferences;
         this.errorCodes = errorCodes;
         this.fieldDefinitions = fieldDefinitions;
         this.projects = projects;
@@ -75,8 +78,9 @@ public class ProjectImportExportService {
         Map<UUID, String> codeNames = new HashMap<>();
         codeViews.forEach(c -> codeNames.put(c.id(), c.code()));
 
+        Map<String, ProjectExport.CanonicalRefData> canonical = specReferences.forExport(projectId);
         List<PayloadData> payloadData = payloadViews.stream().map(v -> new PayloadData(v.name(), v.description(), v.example(),
-                v.fields().stream().map(f -> fieldData(f, codeNames)).toList(), v.role())).toList();
+                v.fields().stream().map(f -> fieldData(f, codeNames)).toList(), v.role(), canonical.get(v.name()))).toList();
         List<String> levels = capabilities.levels(projectId).levels();
         Map<UUID, String> endpointNames = new HashMap<>();
         endpoints.list(projectId).forEach(e -> endpointNames.put(e.id(), e.name()));
@@ -381,6 +385,7 @@ public class ProjectImportExportService {
                         f.pattern(), f.enumValues(), codeRefs(codeIds, f.errorCodes(), at + ".fields[" + j + "].errorCodes")));
             }
             prefixed(at, () -> payloads.update(projectId, ids.get(pd.name()), new PayloadRequest(pd.name(), pd.description(), pd.example(), fields)));
+            if (pd.canonical() != null) specReferences.restore(projectId, ids.get(pd.name()), pd.canonical());
         }
 
         List<EndpointData> endpointData = data.endpoints() == null ? List.of() : data.endpoints();

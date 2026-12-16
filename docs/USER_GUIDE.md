@@ -1066,3 +1066,256 @@ The DDL has been run on real PostgreSQL 17, MySQL 8.4, MariaDB 11.4 and Oracle 2
 Like everything else in a project, the design travels in the export, goes through approval, shows in **Compare
 with earlier output**, and has versions: each table and view gets its next version when it changes.
 
+
+## 23. Repository intelligence
+
+**Repositories** in the top bar is where SpecForge reads existing repositories, finds the objects and fields they
+define, and keeps them in two inventories. It is the first step towards a standard set of fields and objects. You
+need the **View repository intelligence** permission to see it. Admin, SA Maker and SA Checker have it.
+**Manage and scan repositories** (Admin) adds repositories and starts scans. Repository content is treated as
+confidential and is never sent anywhere.
+
+### Add a repository
+
+**Add repository** registers one of two kinds:
+
+- **Git URL**: an HTTPS URL and, optionally, a **branch** (empty: the default branch). For a private repository,
+  give a **token** when you start a scan, or choose a **server secret**: a token the administrator gave the
+  server (`specforge.intel.git-credentials`). Tokens are used for that scan only, and never stored. SSH URLs and
+  URLs with a password in them are refused.
+- **Folder on the server**: a folder SpecForge can read. With sign-in on, only folders under
+  `specforge.intel.local-roots` are allowed.
+
+Optionally set a **business domain**, which every object found is given; without one, a domain is inferred from
+package names and shown as *inferred*. **Only these paths** and **Not these paths** take glob patterns such as
+`src/main/**`. Build output, dependencies, `.git`, and `src/test` are always skipped.
+
+### Scan
+
+Press ▶ on a repository and choose:
+
+- **Full**: reads every file again;
+- **Incremental**: reads only files whose content changed since the last scan.
+
+Scans run in the background, one per repository at a time, and never slow SpecForge down for others. The list
+shows progress, and **Cancel** stops a scan. What it already read is kept, and nothing is marked removed. A Git
+repository is cloned at the branch's latest commit, and the commit is recorded. Nothing in a repository is ever
+run: files are only read.
+
+**Scan history** lists every scan. Open one to see the files read, unchanged, unsupported and failed, the objects
+and fields added, changed and removed, and every change it found.
+
+### What SpecForge reads
+
+| Technology | Read | What |
+|---|---|---|
+| Java (and Spring Boot) | yes | classes, records and enums that carry data: DTOs, JPA entities and embeddables, value objects. Fields with their type, Jackson names, Bean Validation, JPA `@Column`, OpenAPI `@Schema` and Javadoc; inheritance, composition, collections, JPA associations, nested types |
+| OpenAPI 3, Swagger 2 | yes | component schemas and definitions, inline request and response bodies, and which operations use each schema (request or response) |
+| JSON Schema | yes | the schema and its `$defs` / `definitions`, with references across files |
+| Kotlin, TypeScript, JavaScript, COBOL, RPG, IBM i DDS and CL, SQL, XSD, Protobuf | detected only | files are found, counted and reported as **unsupported**; nothing is extracted from them yet |
+| JSON, YAML, XML on their own; Maven, Gradle, npm | detected | data formats and build files, with nothing to extract |
+
+A repository can mix technologies. Each file is detected on its own, from its name and content: an OpenAPI file
+inside a Java repository is read as OpenAPI. A Java class counts as data when it is a record or enum, a JPA entity,
+uses data annotations, or is named or packaged like one (…Dto, a `dto` or `model` package). Each object records why.
+
+What a read file uses but SpecForge doesn't model (for example `oneOf`, or a field typed by a generic parameter) is
+kept as written and listed with the scan under **Not extracted**. A file that can't be read is listed with the
+reason. What was found in it before is kept.
+
+### The inventories
+
+**Discovered objects** and **Discovered fields** hold what the repositories define, exactly as written. They are
+never changed by standardization. Search, filter (repository, technology, type, business domain, required) and
+sort, a page at a time. The filters are part of the page address, so you can share a filtered list.
+
+An object shows:
+
+- **where it comes from**, as a trail: repository → branch and commit → file and line → object;
+- its **fields**, with the name in the source and when serialized, the type as written and normalized, length,
+  precision, scale, required, nullability (or "not stated"), default, validation constraints, allowed values,
+  description and annotations;
+- its **relationships**: what it extends, contains or refers to, and what refers to it. A name is linked to an
+  object only when it matches exactly one object of the repository. Otherwise it shows as *not resolved*;
+- its **source**, with its lines highlighted. If the file has changed since the scan, it says so;
+- **facts and inferences** kept apart: what the source states, and what SpecForge concluded (marked as such);
+- its **history**: every change scans found, with the commit.
+
+### Change detection
+
+Every scan compares what it reads with what was found before. New objects and fields are added. Changes are
+recorded with what changed (for example `lengthMax 12 → 20`). Things no longer found are marked removed: they stay
+in the inventory, with their history, under **Include removed**. Scanning unchanged files records nothing, so a
+scan can be repeated safely.
+
+### Semantic analysis
+
+After each scan that changed the inventory, SpecForge compares the discovered fields and objects, in the background.
+**Run analysis** starts it by hand. It needs nothing but the database: no source, schema or field leaves the server.
+
+**Field similarity** lists pairs of fields that may mean the same thing. Each is scored on several factors, each
+shown with its reason under **Evidence**: the name (with abbreviations written out, so `custId`, `customerId` and
+`customerIdentifier` read alike), the type, constraints (length, pattern, values), the description, the object it is
+in, its business domain, and whether it is used in requests or responses. A factor with nothing to compare says
+*no evidence* and doesn't count.
+
+- **A name alone never makes a strong match.** High confidence needs a close name, the same type and three more
+  agreeing facts; medium needs two.
+- **Distinctions are kept.** Names that differ by a qualifier (`firstName` / `lastName`, `billingAddress` /
+  `shippingAddress`) are never matched. Names where each has a word the other lacks (`customerId` / `customerName`,
+  `countryCode` / `postalCode`, `line1` / `line2`) are at most low confidence. A word naming the other field's
+  object is context, not a difference: `Customer.name` can match `customerName`.
+- **Conflicts** (a different maximum length, required in one but optional in the other) are listed, not hidden.
+
+**Duplicate candidates** groups matching fields with a name they could share (written in full words, the one used
+most). Groups never join fields known to differ: if `street` resembles both `line1` and `line2`, `line1` and `line2`
+still stay apart. To declare fields the same yourself, select them in a group and choose **Accept selected as one**.
+
+**Object similarity** compares objects field by field and classifies each pair: *exact duplicate*, *semantically
+equivalent*, *structurally similar* (alike in shape, not in meaning), *partial overlap*, or *related* (one refers to
+the other, or they share a key). Objects are never merged. Consolidation is recommended only for exact duplicates,
+or for equivalents with no conflicts.
+
+### Reviewing
+
+With **Review standardization** (Administrator and SA Maker by default), open a candidate and choose **Accept**,
+**Reject** or **Reopen**, with a comment if you like. Every decision is kept, with who took it, when, and the
+evidence it was taken on, and is written to the audit log.
+
+- A **rejected** candidate stays out of the lists while its evidence is the same. If either side changes in a later
+  scan (its type, length, description…), it comes back for review with a note, and its history says the source
+  has changed since.
+- An **accepted** candidate stays accepted. If its source changes, it is flagged so you can check it still holds.
+
+The **Review workbench** shows a discovered object on the left, the object it resembles most in the centre (matched
+fields side by side, fields only one has, conflicts, evidence and the decision), and on the right the canonical
+object the evidence suggests: its fields with their proposed names, and how many sources each has. It is a
+recommendation only. Canonical definitions are published after approval, and discovered definitions are never
+changed.
+
+An optional AI adviser can add an opinion to the evidence, marked as inferred. None is built in, and none is
+consulted unless `specforge.intel.ai.enabled` is set. An adviser that sends data to an outside service is also
+refused unless `specforge.intel.ai.allow-external` is set.
+
+### The canonical registry
+
+The registry holds the organization's standard definitions. **Business domains** (customer, payments…) group them. A
+name is unique within its domain.
+
+- A **canonical field** is defined once: its type, format, description, lengths, range, pattern, allowed values and
+  example, plus the other names it goes by in the repositories.
+- A **canonical object** holds canonical fields, each with its property name and whether it is required. It can hold,
+  refer to, or extend other canonical objects. Which fields an object holds is kept apart from the fields' own
+  definitions, so a field is defined in one place whatever holds it.
+
+**Drafting from the repositories.** In the review workbench, **Draft canonical …** turns the recommendation into a
+draft canonical object. Each of its fields reuses the canonical field of the proposed name if there is one, or
+becomes a draft field copied from the discovered field and the fields it matches.
+
+- A field holding another object becomes a relationship only if that object is already mapped to a canonical object.
+  Otherwise the draft tells you to create that one first: nothing is guessed.
+- In **Duplicate candidates**, **Draft canonical field** does the same for a group, or for the fields you select.
+- What didn't fit (a field defined differently in two places, a list of objects) is listed when the draft opens.
+- Drafting records where everything came from as proposed **mappings**. The discovered definitions are never
+  changed.
+
+**Versions and approval.**
+
+1. Every canonical field and object starts as a draft (version 1). You can edit it until you **Submit for
+   approval**. Submitting an object also submits its fields that are still drafts.
+2. Someone with **Approve canonical definitions** (Administrator and SA Checker by default) approves or rejects it,
+   in the **Approval queue** or on its page. When four-eyes approval is on, nobody approves what they submitted. A
+   rejection needs a reason, and the maker can rework the draft and submit it again.
+3. An object can only be approved once its fields, and the objects it relates to, have approved versions. Approval
+   pins each of them to the version approved at that moment.
+4. **An approved version never changes.** To change one, **Start version 2**. The approved version stays in force
+   until the next one is approved, then it is *superseded*, but kept, so anything pinned to it still resolves.
+5. **Versions** lists every version. **Changes** on a version shows what it changed, for example
+   `maxLength: 12 → 20`.
+6. Mappings proposed with a definition are approved with it. Mappings proposed later wait in the approval queue.
+
+**Using canonical objects in a specification.** In **Canonical object selector**, choose a project and **Use in
+project**.
+
+- The approved version, and every object it needs at the versions it was approved with, is copied into the project
+  as its own objects. The project's OpenAPI specification holds them as ordinary standalone components, and
+  generated code needs nothing from the registry.
+- Each copy remembers its canonical version. When a newer version is approved, **Update** moves the project to it.
+  If the project changed its copy, the update says so and asks before replacing the changes.
+- **Unlink** keeps the object in the project as its own.
+- With four-eyes approval, a live project takes canonical objects through a change, like any other edit: open a
+  change, use the objects in the working copy, and submit it.
+- Project exports and working copies keep the link to the canonical version.
+
+The **OpenAPI** tab of a canonical object shows its approved version as standalone components.
+
+### Lineage
+
+**Object lineage** and **Field lineage** trace a definition from end to end: repository → source file → discovered
+object → discovered field → canonical field → canonical object → API specification (the project's copy) → endpoint.
+Start from a canonical or discovered object or field, or use **Lineage** on its page.
+
+- Each kind of item has its own column, from the repositories on the left to the endpoints on the right. Select an
+  item to see how it is linked and the approval decisions behind it. **Trace from here** starts again from it, so you
+  can move forwards and backwards.
+- Every link is something stored: a scan read it, a mapping holds it, a canonical version lists it, a project keeps a
+  copy, or an endpoint uses it. Nothing is linked because names look alike.
+- Each link says how it is known. *Approved* links were approved by a reviewer. *Proposed* links are inferred by
+  analysis and not reviewed yet. **Confirmed links only** hides the proposed ones.
+- From a canonical object you see the repository objects and fields it came from, their source files, the field
+  mappings and approvals, the specifications holding a copy, and the endpoints using them.
+- The walk goes upstream and downstream from where it starts, never sideways. A field's lineage shows that field's
+  sources and uses, not everything its canonical field is mapped to.
+
+### Impact analysis
+
+**Impact analysis** shows what a change touches and how badly. It covers three kinds of change:
+
+- **Canonical version.** A draft, submitted or approved version, compared with the approved version before it. The
+  approval queue and each canonical page link here. Each project's copy is compared with the version it actually
+  holds.
+- **Repository change.** Pick a scan. Its changes are listed worst first, with the canonical definitions each one is
+  mapped to. A changed field is followed through its mappings to the canonical field, then to the specifications and
+  endpoints that carry it. The analysis also says whether the field now differs from its canonical definition.
+- **Specification change.** A project change request, compared with the live project and judged for the live
+  project's endpoints. If it changes a copy of a canonical object, it says the copy departs from the standard, and
+  which repositories implement that object.
+
+Every difference is judged twice, as a request and as a response, because the same change can be safe one way and
+breaking the other:
+
+| Change | As request (clients send it) | As response (clients read it) |
+|---|---|---|
+| New optional property | Additive | Additive |
+| New required property | Breaking | Additive |
+| Property removed | Potentially breaking | Breaking |
+| Now required | Breaking | Compatible |
+| Now optional | Compatible | Breaking |
+| Tighter: lower max length, higher minimum, fewer allowed values, a pattern added | Breaking | Compatible |
+| Looser: the opposite | Compatible | Potentially breaking |
+| Different type (other than widening a number or relaxing to text) | Breaking | Breaking |
+| Pattern or format replaced by another | Unknown | Unknown |
+| Description only | Compatible | Compatible |
+
+Each endpoint is judged in its own direction. A request body or a received message is data clients send. A response
+or a sent message is data clients read. An object held inside another object inherits that object's use, and the
+report shows the path ("via Customer.homeAddress"). When the facts don't settle a verdict, it says **Unknown** rather
+than guessing. The report also lists the affected repositories, objects, fields and specifications.
+
+### Dashboard
+
+The **Dashboard** opens Repositories. Every figure is counted from the database when the page loads. Use
+**Refresh** to count again.
+
+- **Repositories:** repositories, successful and failed scans, discovered objects and fields, objects by technology,
+  and recent scans. A scan's change count links to its impact analysis.
+- **Standardization:**
+  - canonical objects and fields (approved, of all);
+  - duplicate candidates: field pairs not rated low, and object pairs classed as exact duplicates or semantically
+    equivalent;
+  - pending reviews: submitted versions, proposed mappings and open candidates;
+  - coverage: the share of discovered fields and objects with an approved mapping, overall and per repository.
+- **Reuse:** canonical objects used by at least one specification, how many specifications use them, the most
+  reused objects, and approved objects no specification uses.
+
+Working copies of changes are not counted as specifications.

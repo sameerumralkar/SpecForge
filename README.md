@@ -42,8 +42,8 @@ cd frontend && npm install && npm run dev  # UI on http://localhost:5173 (calls 
 Tests:
 
 ```bash
-cd backend && mvn test        # 238 tests; see the notes below
-cd frontend && npm test       # 149 component and unit tests (Vitest + Testing Library)
+cd backend && mvn test        # 273 tests; see the notes below
+cd frontend && npm test       # 167 component and unit tests (Vitest + Testing Library)
 ```
 
 - The PostgreSQL and Oracle tests need Docker, and are skipped without it.
@@ -80,6 +80,41 @@ administration (the audit), what each feature does, and errors with stack traces
 Lines look like `2026-12-15T10:00:00.000+08:00  INFO [maya|3f2a9c1b] dev.specbuilder.request : POST /api/projects -> 201
 in 35 ms`. Admins read, filter and download the log under **Administration → Logs**, and can switch `dev.specbuilder`
 to DEBUG there until the next restart (or set `logging.level.dev.specbuilder=DEBUG`).
+
+### Repository intelligence
+
+**Repositories** (top bar) registers Git repositories and server folders, scans them in the background (a
+low-priority thread pool, `specforge.intel.scan-threads`), and keeps the discovered objects, fields and
+relationships, with every change scan by scan. Scanners are pluggable (`dev.specbuilder.intel.scan.RepositoryScanner`:
+`supports`, `discover`, `extractObjects`, `extractFields`, `extractRelationships`). Java (JavaParser: source is
+parsed, never compiled or run), OpenAPI/Swagger and JSON Schema are extracted. Kotlin, TypeScript, JavaScript,
+COBOL, RPG, IBM i, SQL, XSD and Protobuf are detected and reported as unsupported. Settings under
+`specforge.intel`: `local-roots` (folders local repositories may be in), `workspace` (where Git repositories are
+cloned), `git-credentials` (per host, a token from the environment, never stored in the database). Test repositories
+are in `examples/repositories`.
+
+The semantic analysis (`dev.specbuilder.intel.analysis`) runs after scans that changed the inventory. It compares
+fields deterministically (name words with abbreviations and synonyms, type, constraints, description, object,
+domain, usage) and objects field by field, keeping candidates with their evidence, conflicts and confidence.
+Reviewers with `STANDARDS_REVIEW` accept, reject or merge. A rejection holds until the evidence changes. An optional
+`SemanticAdvisor` bean is consulted only with `specforge.intel.ai.enabled`, and an external one only with
+`allow-external`.
+
+The canonical registry (`dev.specbuilder.intel.registry`) keeps business domains, canonical fields and objects as
+identities with versions (`canonical_versions`). Object membership (`canonical_object_fields`) and relationships
+(`canonical_object_relationships`) are rows per object version, pinned to the approved versions they were approved
+with. Edits make drafts; `CANONICAL_APPROVE` approves (never the submitter under four-eyes). Approved versions are
+immutable. `field_mappings` and `object_mappings` tie discovered definitions to canonical ones.
+
+Projects use approved canonical objects through `/api/projects/{id}/canonical-objects`. They are copied in as
+ordinary payloads (so specs and code are standalone), tracked in `spec_object_references`, carried in project exports
+(`canonical`), and subject to the usual four-eyes guard. See the user guide, section 23.
+
+Lineage, impact analysis and the dashboard (`dev.specbuilder.intel.lineage`) are read-only and add no tables. Lineage
+follows only stored links (scan records, mappings, version membership, `spec_object_references`, endpoint payloads)
+and marks proposed mappings as inferred. `Contract` judges each difference as a request and as a response
+(Additive, Compatible, Unknown, Potentially breaking, Breaking); `ApiUsage` finds an object's endpoints and their
+direction, including through objects that hold it. The dashboard's figures are JPQL counts made on each request.
 
 ### Oracle
 

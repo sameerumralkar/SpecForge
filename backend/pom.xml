@@ -32,6 +32,8 @@
 		<json-schema-validator.version>3.0.9</json-schema-validator.version>
 		<commons-compress.version>1.28.0</commons-compress.version>
 		<plantuml.version>1.2026.10</plantuml.version>
+		<javaparser.version>3.28.2</javaparser.version>
+		<jgit.version>7.8.1.202611041320-r</jgit.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -102,6 +104,18 @@
 			<groupId>net.sourceforge.plantuml</groupId>
 			<artifactId>plantuml-mit</artifactId>
 			<version>${plantuml.version}</version>
+		</dependency>
+
+		<!-- Repository intelligence: reading Java source (parsed only, never compiled or run) and cloning Git repositories -->
+		<dependency>
+			<groupId>com.github.javaparser</groupId>
+			<artifactId>javaparser-core</artifactId>
+			<version>${javaparser.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>org.eclipse.jgit</groupId>
+			<artifactId>org.eclipse.jgit</artifactId>
+			<version>${jgit.version}</version>
 		</dependency>
 
 		<dependency>

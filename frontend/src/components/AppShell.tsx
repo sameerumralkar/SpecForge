@@ -7,6 +7,7 @@ import BoltIcon from '@mui/icons-material/Bolt'
 import VerticalSplitIcon from '@mui/icons-material/VerticalSplit'
 import TipsAndUpdatesOutlinedIcon from '@mui/icons-material/TipsAndUpdatesOutlined'
 import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined'
+import SourceOutlinedIcon from '@mui/icons-material/SourceOutlined'
 import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined'
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined'
 import LocalLibraryOutlinedIcon from '@mui/icons-material/LocalLibraryOutlined'
@@ -147,6 +148,11 @@ export function AppShell() {
               Capability map
             </Button>
           </Tooltip>
+          {access.can('INTEL_VIEW') && <Tooltip title="Repository intelligence: scan repositories for their objects and fields, and standardize them">
+            <Button color="inherit" startIcon={<SourceOutlinedIcon />} onClick={() => navigate('/intel')} sx={{ textTransform: 'none' }}>
+              Repositories
+            </Button>
+          </Tooltip>}
           {access.can('REPORTS_VIEW') && <Tooltip title="Reports across your projects: projects, endpoints, objects, and fields with their linked objects">
             <Button color="inherit" startIcon={<AssessmentOutlinedIcon />} onClick={() => navigate('/reports')} sx={{ textTransform: 'none' }}>
               Reports

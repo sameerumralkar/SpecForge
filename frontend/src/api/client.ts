@@ -68,7 +68,7 @@ function xsrfToken(): string | null {
 /** Fired when the server says nobody is signed in (the session ended): the app shows the sign-in page. */
 export const SIGNED_OUT_EVENT = 'specforge:signed-out'
 
-async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+export async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const token = method === 'GET' ? null : xsrfToken()

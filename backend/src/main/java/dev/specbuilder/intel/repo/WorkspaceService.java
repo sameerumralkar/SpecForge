@@ -1,0 +1,213 @@
+package dev.specbuilder.intel.repo;
+
+import dev.specbuilder.intel.IntelProperties;
+import dev.specbuilder.security.AuthProperties;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.ResetCommand;
+import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.api.errors.TransportException;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
+import org.eclipse.jgit.transport.CredentialsProvider;
+import org.eclipse.jgit.transport.RefSpec;
+import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Stream;
+
+/**
+ * The files a scan reads. A local repository is read where it is (inside an allowed folder); a Git repository is
+ * cloned (shallow, one branch) into the workspace and refreshed on later scans. A token for a private repository comes
+ * with the scan or from a secret the server holds; it is used for that clone or fetch only and never stored. Nothing
+ * in the repository is run: no hooks, no builds, no scripts.
+ */
+@Service
+public class WorkspaceService {
+
+    private static final Logger log = LoggerFactory.getLogger(WorkspaceService.class);
+
+    /** Where to read, at which commit (null when the folder isn't a Git checkout) and branch. */
+    public record Workspace(Path root, String commitId, String branch) {
+    }
+
+    public static class WorkspaceException extends Exception {
+        public WorkspaceException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    private final IntelProperties properties;
+    private final AuthProperties auth;
+
+    public WorkspaceService(IntelProperties properties, AuthProperties auth) {
+        this.properties = properties;
+        this.auth = auth;
+    }
+
+    /** Why a local folder may not be scanned, or null when it may. */
+    public String localFolderProblem(String location) {
+        Path path;
+        try {
+            path = Path.of(location).toAbsolutePath().normalize();
+        } catch (RuntimeException e) {
+            return "is not a valid folder path";
+        }
+        if (!Files.isDirectory(path)) return "is not a folder on the SpecForge server";
+        List<String> roots = properties.getLocalRoots() == null ? List.of() : properties.getLocalRoots();
+        if (roots.isEmpty()) {
+            return auth.isEnabled() ? "local folders can't be scanned on this server: an administrator lists the allowed folders in "
+                    + "specforge.intel.local-roots (or register the repository by its Git URL)" : null;
+        }
+        try {
+            Path real = path.toRealPath();
+            for (String root : roots) {
+                Path r = Path.of(root).toAbsolutePath().normalize();
+                if (Files.isDirectory(r) && real.startsWith(r.toRealPath())) return null;
+            }
+        } catch (IOException e) {
+            return "can't be read: " + e.getMessage();
+        }
+        return "is outside the folders this server may scan (specforge.intel.local-roots)";
+    }
+
+    /** Why a Git URL may not be used, or null when it may. */
+    public String gitUrlProblem(String url) {
+        String u = url.trim();
+        String lower = u.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("git@") || lower.startsWith("ssh://")) {
+            return "SSH URLs aren't supported: use the HTTPS URL, with a token for a private repository";
+        }
+        if (lower.startsWith("file:")) {
+            String path;
+            try {
+                path = Path.of(URI.create(u)).toString();
+            } catch (RuntimeException e) {
+                return "is not a valid file URL";
+            }
+            String problem = localFolderProblem(path);
+            return problem == null ? null : "points at a folder that " + problem.replaceFirst("^is ", "is ");
+        }
+        if (!lower.startsWith("https://") && !lower.startsWith("http://")) return "must start with https:// (or http://, or file://)";
+        try {
+            URI uri = URI.create(u);
+            if (uri.getUserInfo() != null && uri.getUserInfo().contains(":")) {
+                return "must not contain a password or token: give the token with the scan, or name a server secret";
+            }
+            if (uri.getHost() == null) return "has no host";
+        } catch (IllegalArgumentException e) {
+            return "is not a valid URL";
+        }
+        return null;
+    }
+
+    public Workspace prepare(CodeRepository repo, String token) throws WorkspaceException {
+        return repo.getType() == CodeRepository.Type.LOCAL ? local(repo) : git(repo, token);
+    }
+
+    private Workspace local(CodeRepository repo) throws WorkspaceException {
+        String problem = localFolderProblem(repo.getLocation());
+        if (problem != null) throw new WorkspaceException("The folder " + problem + ".", null);
+        Path root = Path.of(repo.getLocation()).toAbsolutePath().normalize();
+        String commit = null;
+        String branch = null;
+        if (Files.isDirectory(root.resolve(".git"))) {
+            try (Repository r = new FileRepositoryBuilder().setGitDir(root.resolve(".git").toFile()).setMustExist(true).build()) {
+                ObjectId head = r.resolve("HEAD");
+                commit = head == null ? null : head.name();
+                branch = r.getBranch();
+            } catch (IOException | RuntimeException e) {
+                log.debug("{} is not a readable Git checkout: {}", root, e.toString());
+            }
+        }
+        return new Workspace(root, commit, branch);
+    }
+
+    private Workspace git(CodeRepository repo, String token) throws WorkspaceException {
+        String problem = gitUrlProblem(repo.getLocation());
+        if (problem != null) throw new WorkspaceException("The URL " + problem + ".", null);
+        Path dir = Path.of(properties.getWorkspace()).toAbsolutePath().normalize().resolve(repo.getId().toString());
+        CredentialsProvider credentials = credentials(repo, token);
+        String wanted = blankToNull(repo.getBranch());
+        try {
+            if (Files.isDirectory(dir.resolve(".git"))) {
+                try (Git git = Git.open(dir.toFile())) {
+                    String current = git.getRepository().getBranch();
+                    if (wanted == null || wanted.equals(current)) {
+                        String branch = wanted == null ? current : wanted;
+                        git.fetch().setRemote("origin").setCredentialsProvider(credentials).setTimeout(properties.getGitTimeoutSeconds())
+                                .setRefSpecs(new RefSpec("+refs/heads/" + branch + ":refs/remotes/origin/" + branch)).setDepth(1).call();
+                        git.reset().setMode(ResetCommand.ResetType.HARD).setRef("refs/remotes/origin/" + branch).call();
+                        git.clean().setCleanDirectories(true).setForce(true).call();
+                        return new Workspace(dir, head(git), branch);
+                    }
+                }
+                delete(dir); // another branch: start again
+            }
+            Files.createDirectories(dir.getParent());
+            var clone = Git.cloneRepository().setURI(repo.getLocation().trim()).setDirectory(dir.toFile()).setDepth(1)
+                    .setCredentialsProvider(credentials).setTimeout(properties.getGitTimeoutSeconds()).setCloneAllBranches(false);
+            if (wanted != null) clone.setBranch(wanted).setBranchesToClone(List.of("refs/heads/" + wanted));
+            try (Git git = clone.call()) {
+                return new Workspace(dir, head(git), git.getRepository().getBranch());
+            }
+        } catch (TransportException e) {
+            delete(dir);
+            String m = String.valueOf(e.getMessage());
+            if (m.contains("not authorized") || m.contains("Authentication") || m.contains("401") || m.contains("403")) {
+                throw new WorkspaceException("Git refused access: give a token with read access with the scan, or name a server secret.", e);
+            }
+            throw new WorkspaceException("Git could not be reached or refused: " + m, e);
+        } catch (GitAPIException | IOException | RuntimeException e) {
+            delete(dir);
+            throw new WorkspaceException("The repository could not be cloned or updated: " + e.getMessage(), e);
+        }
+    }
+
+    private CredentialsProvider credentials(CodeRepository repo, String token) throws WorkspaceException {
+        if (token != null && !token.isBlank()) return new UsernamePasswordCredentialsProvider("x-token-auth", token);
+        if (repo.getCredentialRef() != null) {
+            IntelProperties.GitCredential c = properties.getGitCredentials().get(repo.getCredentialRef());
+            if (c == null || c.getToken() == null || c.getToken().isBlank()) {
+                throw new WorkspaceException("The server secret '" + repo.getCredentialRef() + "' isn't set (specforge.intel.git-credentials."
+                        + repo.getCredentialRef() + ".token).", null);
+            }
+            return new UsernamePasswordCredentialsProvider(c.getUsername(), c.getToken());
+        }
+        return null;
+    }
+
+    private static String head(Git git) throws IOException {
+        ObjectId id = git.getRepository().resolve("HEAD");
+        return id == null ? null : id.name();
+    }
+
+    /** Removes a repository's clone (when the repository is removed, or a clone failed half way). */
+    public void delete(CodeRepository repo) {
+        if (repo.getType() == CodeRepository.Type.GIT) {
+            delete(Path.of(properties.getWorkspace()).toAbsolutePath().normalize().resolve(repo.getId().toString()));
+        }
+    }
+
+    private static void delete(Path dir) {
+        if (!Files.exists(dir)) return;
+        try (Stream<Path> walk = Files.walk(dir)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+        } catch (IOException e) {
+            log.warn("Could not remove the workspace {}: {}", dir, e.toString());
+        }
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
+    }
+}
