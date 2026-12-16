@@ -19,9 +19,9 @@ import java.util.List;
 
 /**
  * Copy mode: with --specforge.copy-from.url (and .username, .password), SpecForge makes its schema in the database it
- * is set up for (e.g. Oracle, with --spring.profiles.active=oracle), copies everything from the other database into
- * it, prints what it copied, and stops. It runs before anything else at startup, so no admin account or sample is
- * added; and it starts no web server. See the README, "Move to Oracle".
+ * is set up for (e.g. PostgreSQL, with --spring.profiles.active=postgres), copies everything from the other database
+ * into it, prints what it copied, and stops. It runs before anything else at startup, so no admin account or sample is
+ * added; and it starts no web server. See the README, "Move existing data to PostgreSQL".
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)

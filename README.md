@@ -42,11 +42,11 @@ cd frontend && npm install && npm run dev  # UI on http://localhost:5173 (calls 
 Tests:
 
 ```bash
-cd backend && mvn test        # 272 tests; see the notes below
+cd backend && mvn test        # 269 tests; see the notes below
 cd frontend && npm test       # 167 component and unit tests (Vitest + Testing Library)
 ```
 
-- The PostgreSQL and Oracle tests need Docker, and are skipped without it.
+- The PostgreSQL tests need Docker, and are skipped without it.
 - `GeneratedProjectCompilesTest` generates projects (and an endpoint bundle) and runs `mvn verify` on each:
   they must build, pass their own tests and start, with no unused imports. The first run downloads their
   dependencies. Skip it with `-Dcodegen.compile.skip=true`.
@@ -116,68 +116,65 @@ and marks proposed mappings as inferred. `Contract` judges each difference as a 
 (Additive, Compatible, Unknown, Potentially breaking, Breaking); `ApiUsage` finds an object's endpoints and their
 direction, including through objects that hold it. The dashboard's figures are JPQL counts made on each request.
 
-### Oracle
+### PostgreSQL
 
-SpecForge runs on Oracle 19c and later with the `oracle` profile. Its schema comes from
-`backend/src/main/resources/db/oracle`: the Oracle versions of the migrations in `db/migration`, with the same
-version numbers. SpecForge applies them itself at startup, and checks the schema with Hibernate. The Oracle schema
-differs from H2 and PostgreSQL in these ways:
+On a server, SpecForge keeps its data in PostgreSQL (15 and later; tested on 17) with the `postgres` profile. Its
+schema comes from the same migrations as H2 (`backend/src/main/resources/db/migration`); SpecForge applies them
+itself at startup and checks the schema with Hibernate. H2 remains for one person on their own computer.
 
-- **Types:** UUIDs are `RAW(16)`, true/false is `NUMBER(1)`, text over 4,000 characters is a `CLOB`, and every
-  moment is `TIMESTAMP WITH TIME ZONE`.
-- **`capability.level`:** Oracle reserves `LEVEL`, so this column is `cap_level` there.
-- **Route uniqueness:** the "one method and path per project" key is a function-based unique index, so async
-  endpoints (no method, no path) don't collide.
-
-1. **Make a schema user** (as a DBA):
+1. **Make a database and a user** (as a database administrator):
 
    ```sql
-   create user specforge identified by "<password>" quota unlimited on users;
-   grant create session, create table, create sequence, create view to specforge;
+   create user specforge with password '<password>';
+   create database specforge owner specforge;
    ```
 
-2. **Start SpecForge on it.** The URL, user and password can also go in `application.yml` or a
-   `specforge.yml` next to the jar:
+2. **Start SpecForge on it.** Give the URL, user and password in the environment (or a secret store), never in a
+   file:
 
    ```bash
-   SPECFORGE_DB_URL=jdbc:oracle:thin:@//dbhost:1521/ORCLPDB1 SPECFORGE_DB_USERNAME=specforge SPECFORGE_DB_PASSWORD=... \
-     java -jar specforge.jar --spring.profiles.active=oracle
+   SPECFORGE_DB_URL=jdbc:postgresql://dbhost:5432/specforge SPECFORGE_DB_USERNAME=specforge SPECFORGE_DB_PASSWORD=... \
+     java -jar specforge.jar --spring.profiles.active=postgres
    ```
 
-**Move existing data to Oracle.** To bring the projects, users, roles, approvals, versions and audit log of an H2
-or PostgreSQL install along:
+   Without them, the profile uses the local database of `docker-compose.yml` (`localhost:5432/specbuilder`).
+
+**Move existing data to PostgreSQL.** To bring the projects, users, roles, approvals, versions, audit log,
+repositories and canonical registry of an H2 install along:
 
 1. Stop the old SpecForge. Its version must match the new one; if it's older, start the new SpecForge on the old
    database once (it updates it), then stop it.
-2. Run the new SpecForge once in copy mode. It makes the schema in Oracle, copies every table, prints the row
+2. Run the new SpecForge once in copy mode. It makes the schema in PostgreSQL, copies every table, prints the row
    counts, and stops. It starts no web server, and adds no admin account or sample:
 
    ```bash
-   java -jar specforge.jar --spring.profiles.active=oracle \
-     --spring.datasource.url=jdbc:oracle:thin:@//dbhost:1521/ORCLPDB1 \
-     --spring.datasource.username=specforge --spring.datasource.password=... \
+   SPECFORGE_DB_URL=jdbc:postgresql://dbhost:5432/specforge SPECFORGE_DB_USERNAME=specforge SPECFORGE_DB_PASSWORD=... \
+     java -jar specforge.jar --spring.profiles.active=postgres \
      --specforge.copy-from.url=jdbc:h2:file:/path/to/data/specbuilder --specforge.copy-from.username=sa
    ```
 
-   For PostgreSQL, give its JDBC URL, username and password instead.
-3. Start SpecForge on Oracle as usual. Everyone signs in with the same accounts as before.
+3. Start SpecForge with the `postgres` profile as usual. Everyone signs in with the same accounts as before.
 
-The copy is one transaction: if anything fails, Oracle is left as it was and the old database is never changed.
+The copy is one transaction: if anything fails, PostgreSQL is left as it was and the old database is never changed.
 It refuses a target that already has projects or users, unless you add `--specforge.copy-from.replace=true`,
-which deletes them first. Any database to any other works the same way, for example H2 to PostgreSQL.
+which deletes them first.
 
-To run the whole test suite against an Oracle database:
+To run the whole test suite against a PostgreSQL database:
 
 ```bash
-SPECFORGE_TEST_DB_URL=jdbc:oracle:thin:@//localhost:1521/FREEPDB1 SPRING_DATASOURCE_USERNAME=specforge \
-  SPRING_DATASOURCE_PASSWORD=... SPRING_PROFILES_ACTIVE=oracle mvn test -Dcodegen.compile.skip=true
+SPECFORGE_TEST_DB_URL=jdbc:postgresql://localhost:5432/specforge_test SPRING_DATASOURCE_USERNAME=specbuilder \
+  SPRING_DATASOURCE_PASSWORD=specbuilder SPRING_PROFILES_ACTIVE=postgres mvn test -Dcodegen.compile.skip=true
 ```
 
-`OracleSchemaTest` starts Oracle 23ai Free in Docker on its own, and is skipped without Docker.
+`PostgresSchemaTest` starts PostgreSQL 17 in Docker on its own (including a copy from H2), and is skipped without
+Docker.
+
+SpecForge ran on Oracle from 1.5.0 to 1.7.x; 1.8.0 removed that. Oracle remains a dialect for the databases you
+design in a project (their DDL and generated code), which is separate from where SpecForge keeps its own data.
 
 ## Versions
 
-Backend: Spring Boot 4.2 (Jackson 3, Hibernate 7.4), Java 21, Flyway, H2 2.5 / PostgreSQL 17 / Oracle 19c and later.
+Backend: Spring Boot 4.2 (Jackson 3, Hibernate 7.4), Java 21, Flyway, H2 2.5 / PostgreSQL 17.
 Frontend: React 19, TypeScript 7, Vite 8, MUI 9, React Router 8, TanStack Query 5, dnd-kit, Monaco.
 Generated projects will also target Spring Boot 4.x with Apache Camel 4.
 

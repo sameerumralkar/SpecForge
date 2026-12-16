@@ -8,11 +8,10 @@ import java.util.*;
 import java.util.function.Consumer;
 
 /**
- * Copies every SpecForge table from one database to another, e.g. from the H2 file of a desktop install to Oracle.
- * The target must already have the schema (SpecForge's migrations make it at startup) at the same version as the
- * source. Values are converted to the target's types: UUIDs to RAW(16), true/false to 1/0, text to CLOB, instants to
- * TIMESTAMP WITH TIME ZONE, and back. Everything is copied in one transaction: if anything fails, the target is left
- * as it was.
+ * Copies every SpecForge table from one database to another, e.g. from the H2 file of a desktop install to
+ * PostgreSQL. The target must already have the schema (SpecForge's migrations make it at startup) at the same version
+ * as the source. Values are converted to the target's types (UUIDs, true/false, long text, instants as TIMESTAMP WITH
+ * TIME ZONE). Everything is copied in one transaction: if anything fails, the target is left as it was.
  */
 public final class DatabaseCopier {
 
@@ -110,7 +109,6 @@ public final class DatabaseCopier {
         List<String> select = new ArrayList<>();
         for (Column c : columns) {
             String name = sourceColumns.get(c.name());
-            if (name == null) name = sourceColumns.get(sourceName(c.name()));
             if (name == null) throw new CopyRefused("the source table " + sourceTable + " has no column " + c.name());
             select.add(quote(source, name));
         }
@@ -138,12 +136,6 @@ public final class DatabaseCopier {
         return n;
     }
 
-    /** The source's name for a target column the Oracle naming strategy renamed (cap_level → level). */
-    private static String sourceName(String targetColumn) {
-        return OracleNamingStrategy.RENAMED_COLUMNS.entrySet().stream().filter(e -> e.getValue().equals(targetColumn))
-                .map(Map.Entry::getKey).findFirst().orElse(targetColumn);
-    }
-
     private record Column(String name, String raw, int type, String typeName) {
     }
 
@@ -151,7 +143,7 @@ public final class DatabaseCopier {
         Object[] row = new Object[columns.size()];
         for (int i = 0; i < columns.size(); i++) {
             int t = rs.getMetaData().getColumnType(i + 1);
-            if (t == Types.TIMESTAMP || t == Types.TIMESTAMP_WITH_TIMEZONE || t == -101 /* Oracle TIMESTAMPTZ */) {
+            if (t == Types.TIMESTAMP || t == Types.TIMESTAMP_WITH_TIMEZONE) {
                 // As Hibernate reads an Instant, so the same moment arrives whatever the column's type.
                 OffsetDateTime odt;
                 try {
@@ -264,7 +256,7 @@ public final class DatabaseCopier {
         try (ResultSet rs = c.getMetaData().getTables(null, schema(c), "%", new String[]{"TABLE"})) {
             while (rs.next()) {
                 String name = rs.getString("TABLE_NAME");
-                if (!name.startsWith("BIN$")) out.put(name.toLowerCase(Locale.ROOT), name); // not Oracle's recycle bin
+                out.put(name.toLowerCase(Locale.ROOT), name);
             }
         }
         return out;
@@ -320,13 +312,9 @@ public final class DatabaseCopier {
         return out;
     }
 
-    /** The schema the connection works in: its user's on Oracle, PUBLIC on H2, public on PostgreSQL. */
+    /** The schema the connection works in: PUBLIC on H2, public on PostgreSQL. */
     private static String schema(Connection c) throws SQLException {
-        String s = c.getSchema();
-        if (s == null && c.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT).contains("oracle")) {
-            s = c.getMetaData().getUserName();
-        }
-        return s;
+        return c.getSchema();
     }
 
     private static String quote(Connection c, String name) throws SQLException {
@@ -350,7 +338,7 @@ public final class DatabaseCopier {
         String versionColumn = quote(c, "version");
         try (Statement st = c.createStatement();
              ResultSet rs = st.executeQuery("select " + versionColumn + " from " + quote(c, table) + " where " + quote(c, "success") + " = "
-                     + (c.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT).contains("oracle") ? "1" : "true")
+                     + "true"
                      + " and " + versionColumn + " is not null")) {
             while (rs.next()) versions.add(rs.getString(1));
         }

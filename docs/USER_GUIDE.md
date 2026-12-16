@@ -46,9 +46,8 @@ cd frontend && npm install && npm run dev  # the app, on http://localhost:5173
 
 Open **http://localhost:5173**. Projects are saved in a local database file (`backend/data/`), so they
 survive restarts. To use PostgreSQL instead, run `docker compose up -d` and start the backend with
-`-Dspring-boot.run.profiles=postgres`. On a shared server, SpecForge can also keep its data in Oracle (19c and later)
-with the `oracle` profile, and copy an existing H2 or PostgreSQL install's data there. The README's "Oracle"
-section explains how.
+`-Dspring-boot.run.profiles=postgres`. On a shared server SpecForge keeps its data in PostgreSQL, and can copy an
+existing H2 install's data there. The README's "PostgreSQL" section explains how.
 
 **Signing in.** SpecForge asks everyone to sign in. On the very first start it makes one account, **admin**,
 and writes its password to the log and to `data/initial-admin-password.txt`. Sign in with it, choose your own

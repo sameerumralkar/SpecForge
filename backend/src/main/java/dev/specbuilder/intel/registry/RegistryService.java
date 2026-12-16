@@ -383,7 +383,7 @@ public class RegistryService {
         CanonicalObject o = objects.save(new CanonicalObject(name, domainId, access.username()));
         CanonicalVersion v = new CanonicalVersion(SubjectType.OBJECT, o.getId(), 1, name, access.username());
         v.setDefinition("{}");
-        v.setContentHash("pending"); // set by setObject; Oracle stores an empty string as null
+        v.setContentHash("pending"); // set by setObject
         versions.save(v);
         setObject(v, r, o.getId());
         o.setOpenVersion(1);
