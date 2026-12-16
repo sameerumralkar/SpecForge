@@ -197,9 +197,8 @@ public class ScanService {
             s.setUnsupported(JSON.writeValueAsString(unsupported(tally)));
             s.setErrors(tally.errors.isEmpty() ? null : JSON.writeValueAsString(tally.errors));
         });
-        recorder.finish(scanId, status, message);
         Map<String, Object> techs = technologies(tally);
-        recorder.updateRepository(repo.getId(), r -> {
+        recorder.finish(scanId, status, message, repo.getId(), r -> {
             r.setScanStatus(status);
             r.setLastScanId(scanId);
             r.setLastScanDate(Instant.now());

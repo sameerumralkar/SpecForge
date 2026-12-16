@@ -54,6 +54,16 @@ public class ScanRecorder {
         for (SourceArtifact a : artifacts.findAllById(ids)) a.setLastScanId(scanId);
     }
 
+    /**
+     * Ends a scan and records it on its repository in one transaction, so nobody sees a finished scan while its
+     * repository still shows the commit and status from before.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void finish(UUID scanId, CodeRepository.Status status, String message, UUID repositoryId, Consumer<CodeRepository> change) {
+        finish(scanId, status, message);
+        repositories.findById(repositoryId).ifPresent(change);
+    }
+
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void finish(UUID scanId, CodeRepository.Status status, String message) {
         scans.findById(scanId).ifPresent(s -> {
