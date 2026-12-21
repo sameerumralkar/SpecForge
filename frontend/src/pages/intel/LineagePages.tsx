@@ -38,7 +38,7 @@ function BasisChip({ basis }: { basis: Basis }) {
   return <Chip size="small" variant="outlined" color={BASIS_COLOR[basis]} label={BASIS_LABEL[basis]} />
 }
 
-const STARTS: StartType[] = ['DISCOVERED_OBJECT', 'DISCOVERED_FIELD', 'CANONICAL_FIELD', 'CANONICAL_OBJECT', 'SPEC_OBJECT', 'ENDPOINT']
+const STARTS: StartType[] = ['DISCOVERED_OBJECT', 'DISCOVERED_FIELD', 'CANONICAL_FIELD', 'CANONICAL_OBJECT', 'PROJECT_FIELD', 'SPEC_OBJECT', 'ENDPOINT']
 
 /** Where a lineage item opens in SpecForge. */
 function pageOf(n: LineageNode): string | null {
@@ -49,6 +49,7 @@ function pageOf(n: LineageNode): string | null {
     case 'DISCOVERED_FIELD': return `/intel/fields/${n.id}`
     case 'CANONICAL_FIELD': return `/intel/registry/fields/${n.id}`
     case 'CANONICAL_OBJECT': return `/intel/registry/objects/${n.id}`
+    case 'PROJECT_FIELD': return n.projectId ? `/projects/${n.projectId}/fields` : null
     case 'SPEC_OBJECT': return n.projectId ? `/projects/${n.projectId}/payloads/${n.id}` : null
     case 'ENDPOINT': return n.projectId ? `/projects/${n.projectId}/endpoints/${n.id}` : null
   }
@@ -105,7 +106,7 @@ export function LineagePage({ mode }: { mode: 'objects' | 'fields' }) {
   return (
     <>
       <IntelHeader title={mode === 'objects' ? 'Object lineage' : 'Field lineage'}
-        subtitle="Repository → source file → discovered object → field → canonical field → canonical object → API specification → endpoint. Only stored links: nothing is matched by name." />
+        subtitle="Repository → source file → discovered object → field → canonical field → canonical object → project field inventory → API specification → endpoint. Only stored links: nothing is matched by name." />
       <Box sx={{ p: 3 }}>
         <Stack spacing={2}>
           <StartPicker mode={mode} onPick={(o) => set({ type: o.type, id: o.id })} />
@@ -331,6 +332,7 @@ function itemLink(i: ImpactItem): string | null {
     case 'DISCOVERED_FIELD': return `/intel/fields/${i.id}`
     case 'CANONICAL_FIELD': return `/intel/registry/fields/${i.id}`
     case 'CANONICAL_OBJECT': return `/intel/registry/objects/${i.id}`
+    case 'PROJECT_FIELD': return i.projectId ? `/projects/${i.projectId}/fields` : null
     case 'SPEC_OBJECT': return i.projectId ? `/projects/${i.projectId}/payloads/${i.id}` : null
     default: return null
   }
@@ -338,7 +340,7 @@ function itemLink(i: ImpactItem): string | null {
 
 const ITEM_KIND: Record<string, string> = {
   REPOSITORY: 'Repository', DISCOVERED_OBJECT: 'Discovered object', DISCOVERED_FIELD: 'Discovered field', CANONICAL_FIELD: 'Canonical field',
-  CANONICAL_OBJECT: 'Canonical object', SPEC_OBJECT: 'Specification object',
+  CANONICAL_OBJECT: 'Canonical object', PROJECT_FIELD: 'Project field inventory', SPEC_OBJECT: 'Specification object',
 }
 
 function Affected({ title, items }: { title: string; items: ImpactItem[] }) {

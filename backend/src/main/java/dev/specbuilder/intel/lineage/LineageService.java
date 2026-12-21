@@ -36,7 +36,14 @@ import java.util.*;
 public class LineageService {
 
     /** In lineage order: each type sits in its own column, upstream on the left. */
-    public enum NodeType { REPOSITORY, SOURCE_FILE, DISCOVERED_OBJECT, DISCOVERED_FIELD, CANONICAL_FIELD, CANONICAL_OBJECT, SPEC_OBJECT, ENDPOINT }
+    public enum NodeType {
+        REPOSITORY, SOURCE_FILE, DISCOVERED_OBJECT, DISCOVERED_FIELD, CANONICAL_FIELD, CANONICAL_OBJECT,
+        /** An entry of a project's field inventory that is a copy of a canonical field version. */
+        PROJECT_FIELD, SPEC_OBJECT, ENDPOINT
+    }
+
+    static final String PROJECT_FIELD_NOTE = "A project's field inventory entry is copied into its objects by value, and which objects took it "
+            + "isn't recorded, so lineage stops at the entry rather than guessing from field names.";
 
     /**
      * How a link is known. SCANNED: read from the source; APPROVED: a person approved it; PROPOSED: inferred, waiting for
@@ -75,12 +82,16 @@ public class LineageService {
     private final PayloadRepository payloads;
     private final EndpointRepository endpoints;
     private final ApiUsage usage;
+    private final dev.specbuilder.repository.FieldDefinitionRepository fieldDefinitions;
+    private final dev.specbuilder.service.FieldDefinitionService fieldService;
 
     public LineageService(DiscoveredObjects objects, DiscoveredFields fields, SourceArtifacts artifacts, CodeRepositories repositories,
                           FieldMappings fieldMappings, ObjectMappings objectMappings, CanonicalFields canonicalFields,
                           CanonicalObjects canonicalObjects, CanonicalVersions versions, CanonicalObjectFields members,
                           CanonicalObjectRelationships relationships, SpecObjectReferences references, SpecReferenceService referenceService,
-                          PayloadRepository payloads, EndpointRepository endpoints, ApiUsage usage) {
+                          PayloadRepository payloads, EndpointRepository endpoints, ApiUsage usage,
+                          dev.specbuilder.repository.FieldDefinitionRepository fieldDefinitions,
+                          dev.specbuilder.service.FieldDefinitionService fieldService) {
         this.objects = objects;
         this.fields = fields;
         this.artifacts = artifacts;
@@ -97,6 +108,8 @@ public class LineageService {
         this.payloads = payloads;
         this.endpoints = endpoints;
         this.usage = usage;
+        this.fieldDefinitions = fieldDefinitions;
+        this.fieldService = fieldService;
     }
 
     /** The lineage of one thing, upstream and downstream. */
@@ -224,6 +237,12 @@ public class LineageService {
                     });
                 }
             }
+            case PROJECT_FIELD -> fieldDefinitions.findById(n.id()).filter(d -> d.getCanonicalFieldId() != null)
+                    .ifPresent(d -> canonicalFields.findById(d.getCanonicalFieldId()).ifPresent(c -> {
+                        Node cn = w.add(canonicalField(c));
+                        w.link(cn, n, "copied into", Basis.RECORDED, fieldCopyDetail(d));
+                        if (cn != null) out.add(cn);
+                    }));
             case SPEC_OBJECT -> references.findByPayloadId(n.id()).ifPresent(r -> canonicalObjects.findById(r.getCanonicalObjectId()).ifPresent(c -> {
                 Node cn = w.add(canonicalObject(c));
                 w.link(cn, n, "copied into", Basis.RECORDED, copyDetail(w, r));
@@ -282,7 +301,13 @@ public class LineageService {
                         if (on != null) out.add(on);
                     });
                 }
+                for (dev.specbuilder.domain.FieldDefinition d : fieldDefinitions.findByCanonicalFieldId(n.id())) {
+                    Node dn = w.add(projectField(d));
+                    w.link(n, dn, "copied into", Basis.RECORDED, fieldCopyDetail(d));
+                    if (dn != null) out.add(dn);
+                }
             }
+            case PROJECT_FIELD -> w.notes.add(PROJECT_FIELD_NOTE);
             case CANONICAL_OBJECT -> {
                 for (CanonicalObjectRelationship r : relationships.findByTargetObjectId(n.id())) {
                     CanonicalVersion v = versions.findById(r.getObjectVersionId()).orElse(null);
@@ -393,6 +418,7 @@ public class LineageService {
             case DISCOVERED_FIELD -> fields.findById(id).map(this::discoveredField).orElse(null);
             case CANONICAL_FIELD -> canonicalFields.findById(id).map(this::canonicalField).orElse(null);
             case CANONICAL_OBJECT -> canonicalObjects.findById(id).map(this::canonicalObject).orElse(null);
+            case PROJECT_FIELD -> fieldDefinitions.findById(id).map(this::projectField).orElse(null);
             case SPEC_OBJECT -> payloads.findById(id).map(this::specObject).orElse(null);
             case ENDPOINT -> endpoints.findById(id).map(this::endpoint).orElse(null);
             default -> null;
@@ -453,6 +479,18 @@ public class LineageService {
         String status = c.getCurrentVersion() != null ? "v" + c.getCurrentVersion() + " approved" : "not approved yet";
         if (c.getOpenVersion() != null) status += " · v" + c.getOpenVersion() + " open";
         return new Node(key(type, c.getId()), type, c.getId(), c.getName(), null, status, null, null, false, facts);
+    }
+
+    private Node projectField(dev.specbuilder.domain.FieldDefinition d) {
+        dev.specbuilder.domain.Project p = d.getProject();
+        return new Node(key(NodeType.PROJECT_FIELD, d.getId()), NodeType.PROJECT_FIELD, d.getId(), d.getField().getName(),
+                "field inventory of " + p.getName(), p.isDraft() ? "working copy of a change" : null, p.getId(), null, false, List.of());
+    }
+
+    /** "v2", or "v2, changed in the project since it was copied". */
+    private String fieldCopyDetail(dev.specbuilder.domain.FieldDefinition d) {
+        var link = fieldService.get(d.getProject().getId(), d.getId()).canonical();
+        return "v" + d.getCanonicalVersion() + (link != null && link.modified() ? ", changed in the project since it was copied" : "");
     }
 
     private Node specObject(Payload p) {

@@ -24,7 +24,7 @@ public class LineageController {
         this.dashboard = dashboard;
     }
 
-    /** {@code type}: DISCOVERED_OBJECT, DISCOVERED_FIELD, CANONICAL_FIELD, CANONICAL_OBJECT, SPEC_OBJECT or ENDPOINT. */
+    /** {@code type}: DISCOVERED_OBJECT, DISCOVERED_FIELD, CANONICAL_FIELD, CANONICAL_OBJECT, PROJECT_FIELD, SPEC_OBJECT or ENDPOINT. */
     @GetMapping("/lineage/{type}/{id}")
     public LineageService.Lineage lineage(@PathVariable NodeType type, @PathVariable UUID id) {
         return lineage.of(type, id);

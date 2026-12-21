@@ -3,18 +3,19 @@ import { request } from './client'
 // ---- lineage, impact analysis and the dashboard (all read-only, under /api/intel)
 
 export type NodeType = 'REPOSITORY' | 'SOURCE_FILE' | 'DISCOVERED_OBJECT' | 'DISCOVERED_FIELD' | 'CANONICAL_FIELD' | 'CANONICAL_OBJECT'
-  | 'SPEC_OBJECT' | 'ENDPOINT'
+  | 'PROJECT_FIELD' | 'SPEC_OBJECT' | 'ENDPOINT'
 export type StartType = Exclude<NodeType, 'REPOSITORY' | 'SOURCE_FILE'>
 export type Basis = 'SCANNED' | 'APPROVED' | 'PROPOSED' | 'DRAFT' | 'RECORDED'
 export type Level = 'ADDITIVE' | 'COMPATIBLE' | 'UNKNOWN' | 'POTENTIALLY_BREAKING' | 'BREAKING'
 export type Direction = 'REQUEST' | 'RESPONSE' | 'UNKNOWN'
 
 export const NODE_TYPES: NodeType[] = ['REPOSITORY', 'SOURCE_FILE', 'DISCOVERED_OBJECT', 'DISCOVERED_FIELD', 'CANONICAL_FIELD', 'CANONICAL_OBJECT',
-  'SPEC_OBJECT', 'ENDPOINT']
+  'PROJECT_FIELD', 'SPEC_OBJECT', 'ENDPOINT']
 
 export const NODE_LABEL: Record<NodeType, string> = {
   REPOSITORY: 'Repository', SOURCE_FILE: 'Source file', DISCOVERED_OBJECT: 'Discovered object', DISCOVERED_FIELD: 'Discovered field',
-  CANONICAL_FIELD: 'Canonical field', CANONICAL_OBJECT: 'Canonical object', SPEC_OBJECT: 'API specification', ENDPOINT: 'Endpoint',
+  CANONICAL_FIELD: 'Canonical field', CANONICAL_OBJECT: 'Canonical object', PROJECT_FIELD: 'Project field inventory',
+  SPEC_OBJECT: 'API specification', ENDPOINT: 'Endpoint',
 }
 
 export const BASIS_LABEL: Record<Basis, string> = {
@@ -163,7 +164,7 @@ export interface Dashboard {
 
 /** A link to the lineage page that starts from this item. */
 export function lineageLink(type: StartType, id: string) {
-  const page = type === 'DISCOVERED_FIELD' || type === 'CANONICAL_FIELD' ? 'fields' : 'objects'
+  const page = type === 'DISCOVERED_FIELD' || type === 'CANONICAL_FIELD' || type === 'PROJECT_FIELD' ? 'fields' : 'objects'
   return `/intel/lineage/${page}?type=${type}&id=${id}`
 }
 

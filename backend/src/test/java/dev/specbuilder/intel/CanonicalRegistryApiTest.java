@@ -332,6 +332,34 @@ class CanonicalRegistryApiTest {
         entry = only(call("GET", "/api/projects/" + project + "/field-definitions", null, 200));
         assertThat(entry.at("/canonical/latestVersion").asInt()).isEqualTo(2);
         String entryId = entry.get("id").asString();
+
+        // Lineage follows the recorded link both ways, and stops at the entry: which objects took it isn't recorded.
+        JsonNode down = call("GET", "/api/intel/lineage/CANONICAL_FIELD/" + iban, null, 200);
+        assertThat(down.get("nodes").toString()).contains("\"PROJECT_FIELD\"", "field inventory of Canonical fields " + tag);
+        JsonNode copied = null;
+        for (JsonNode e : down.get("edges")) if (e.get("to").asString().equals("PROJECT_FIELD:" + entryId)) copied = e;
+        assertThat(copied.get("from").asString()).isEqualTo("CANONICAL_FIELD:" + iban);
+        assertThat(copied.get("relation").asString()).isEqualTo("copied into");
+        assertThat(copied.get("basis").asString()).isEqualTo("RECORDED");
+        assertThat(copied.get("detail").asString()).isEqualTo("v1");
+        assertThat(down.get("notes").toString()).contains("lineage stops at the entry");
+        JsonNode up = call("GET", "/api/intel/lineage/PROJECT_FIELD/" + entryId, null, 200);
+        assertThat(up.get("nodes").toString()).contains("CANONICAL_FIELD:" + iban);
+        // Impact of v2: the project's copy, compared against the v1 it holds.
+        String v2 = call("GET", "/api/canonical/fields/" + iban, null, 200).at("/current/id").asString();
+        JsonNode impact = call("GET", "/api/intel/impact/canonical-versions/" + v2, null, 200);
+        JsonNode item = null;
+        List<String> copies = new ArrayList<>();
+        for (JsonNode f : impact.get("fields")) {
+            if (!f.get("kind").asString().equals("PROJECT_FIELD")) continue;
+            copies.add(f.get("detail").asString());
+            if (f.get("id").asString().equals(entryId)) item = f;
+        }
+        // Both projects holding a copy: this one and the one imported from its export.
+        assertThat(copies).containsExactlyInAnyOrder("field inventory of Canonical fields " + tag, "field inventory of Canonical fields copy " + tag);
+        assertThat(item.get("why").asString()).isEqualTo("copy of v1");
+        assertThat(item.get("level").isNull()).isFalse();
+        assertThat(impact.get("comparisons").toString()).contains("field inventory · ibanF" + tag + " (copy of v1)", "maxLength");
         Map<String, Object> changed = new HashMap<>(Map.of("name", "ibanF" + tag, "type", "STRING", "maxLength", 30));
         call("PUT", "/api/projects/" + project + "/field-definitions/" + entryId, changed, 200);
         assertThat(only(call("GET", "/api/projects/" + project + "/field-definitions", null, 200)).at("/canonical/modified").asBoolean()).isTrue();

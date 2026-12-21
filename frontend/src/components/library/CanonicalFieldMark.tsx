@@ -4,6 +4,8 @@ import { Chip, ListItemText, Menu, MenuItem, Snackbar, Tooltip } from '@mui/mate
 import VerifiedOutlinedIcon from '@mui/icons-material/VerifiedOutlined'
 import { useQueryClient } from '@tanstack/react-query'
 import { registry } from '../../api/registry'
+import { lineageLink } from '../../api/lineage'
+import { useAccess } from '../../lib/access'
 import type { FieldDefinition } from '../../api/types'
 
 /**
@@ -17,6 +19,7 @@ export function CanonicalFieldMark({ projectId, definition }: { projectId: strin
   const client = useQueryClient()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const intel = useAccess().can('INTEL_VIEW')
   if (!link) return null
   const newer = link.latestVersion != null && link.latestVersion > link.version
   const label = `Canonical v${link.version}${link.modified ? ' · changed' : ''}${newer ? ` · v${link.latestVersion} available` : ''}`
@@ -45,6 +48,11 @@ export function CanonicalFieldMark({ projectId, definition }: { projectId: strin
         <MenuItem onClick={() => { setAnchor(null); navigate(`/intel/registry/fields/${link.fieldId}`) }}>
           <ListItemText primary="Open the canonical field" />
         </MenuItem>
+        {intel && (
+          <MenuItem onClick={() => { setAnchor(null); navigate(lineageLink('PROJECT_FIELD', definition.id)) }}>
+            <ListItemText primary="Lineage" secondary="From the repositories to this copy" />
+          </MenuItem>
+        )}
         {newer && (
           <MenuItem onClick={() => run(() => registry.updateFieldCopy(projectId, definition.id, link.modified),
             `${definition.field.name} is now v${link.latestVersion}`)}>

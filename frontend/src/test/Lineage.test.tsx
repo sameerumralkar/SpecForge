@@ -63,6 +63,31 @@ describe('Lineage, impact and the dashboard', () => {
     expect(get).toHaveBeenLastCalledWith('DISCOVERED_OBJECT', 'd1')
   })
 
+  it('shows a canonical field\'s copies in project field inventories, and says lineage stops there', async () => {
+    const lineage: Lineage = {
+      start: 'CANONICAL_FIELD:f1',
+      nodes: [
+        { key: 'CANONICAL_FIELD:f1', type: 'CANONICAL_FIELD', id: 'f1', name: 'iban', detail: null, status: 'v2 approved', projectId: null, repositoryId: null, removed: false, facts: [] },
+        { key: 'PROJECT_FIELD:d1', type: 'PROJECT_FIELD', id: 'd1', name: 'iban', detail: 'field inventory of Payments', status: null, projectId: 'p1', repositoryId: null, removed: false, facts: [] },
+      ],
+      edges: [{ from: 'CANONICAL_FIELD:f1', to: 'PROJECT_FIELD:d1', relation: 'copied into', basis: 'RECORDED', detail: 'v1, changed in the project since it was copied' }],
+      truncated: false,
+      counts: { CANONICAL_FIELD: 1, PROJECT_FIELD: 1 },
+      notes: ['A project\'s field inventory entry is copied into its objects by value, and which objects took it isn\'t recorded, so lineage stops at the entry rather than guessing from field names.'],
+    }
+    const user = userEvent.setup()
+    vi.spyOn(lineageApi, 'lineage').mockResolvedValue(lineage)
+    area('/intel/lineage/objects?type=CANONICAL_FIELD&id=f1')
+    const columns = await screen.findByRole('list', { name: 'Lineage' })
+    expect(within(columns).getByRole('listitem', { name: 'Project field inventory' })).toHaveTextContent('field inventory of Payments')
+    expect(screen.getByText(/lineage stops at the entry rather than guessing/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Project field inventory iban' }))
+    expect(screen.getByRole('region', { name: 'Selected item' })).toHaveTextContent('v1, changed in the project since it was copied')
+    // It opens the project's field inventory, and lineage can be traced from it (back to the canonical field).
+    expect(within(screen.getByRole('region', { name: 'Selected item' })).getByRole('button', { name: 'Open' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Trace from here' })).toBeInTheDocument()
+  })
+
   it('reports impact per endpoint, in its direction', async () => {
     const report: ImpactReport = {
       subject: { kind: 'CANONICAL_FIELD', id: 'v2', name: 'customerName', description: 'customerName v1 → v2' },

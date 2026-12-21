@@ -80,13 +80,14 @@ public class ImpactService {
     private final PayloadRepository payloads;
     private final ApiUsage usage;
     private final ChangeService changeRequests;
+    private final dev.specbuilder.repository.FieldDefinitionRepository fieldDefinitions;
 
     public ImpactService(CanonicalVersions versions, CanonicalFields canonicalFields, CanonicalObjects canonicalObjects, CanonicalObjectFields members,
                          CanonicalObjectRelationships relationships, FieldMappings fieldMappings, ObjectMappings objectMappings,
                          SpecObjectReferences references, SpecReferenceService referenceService, DiscoveredChanges discoveredChanges,
                          DiscoveredFields fields, DiscoveredObjects objects, DiscoveredRelationships discoveredRelationships,
                          CodeRepositories repositories, RepositoryScans scans, PayloadRepository payloads, ApiUsage usage,
-                         ChangeService changeRequests) {
+                         ChangeService changeRequests, dev.specbuilder.repository.FieldDefinitionRepository fieldDefinitions) {
         this.versions = versions;
         this.canonicalFields = canonicalFields;
         this.canonicalObjects = canonicalObjects;
@@ -105,6 +106,7 @@ public class ImpactService {
         this.payloads = payloads;
         this.usage = usage;
         this.changeRequests = changeRequests;
+        this.fieldDefinitions = fieldDefinitions;
     }
 
     /** Collects what is affected while a report is built. */
@@ -261,6 +263,23 @@ public class ImpactService {
                 }
             }
         }
+        // Field inventory copies: each against the version it was copied at. Which of the project's objects took the entry
+        // isn't recorded (it is copied into them by value), so no endpoint is traced from here.
+        boolean copies = false;
+        for (dev.specbuilder.domain.FieldDefinition d : fieldDefinitions.findByCanonicalFieldId(fieldId)) {
+            if (d.getCanonicalVersion() == null) continue;
+            FieldDef had = versions.findBySubjectIdAndVersion(fieldId, d.getCanonicalVersion()).map(Definitions::field).orElse(null);
+            if (had == null) continue;
+            copies = true;
+            String name = d.getField().getName();
+            List<Change> changes = Contract.compare(Contract.of(name, had, false), Contract.of(name, after, false));
+            dev.specbuilder.domain.Project p = d.getProject();
+            acc.comparisons.add(comparison(p.getName() + " · field inventory · " + name + " (copy of v" + d.getCanonicalVersion() + ")", changes));
+            acc.field(new Item("PROJECT_FIELD", d.getId(), name, "field inventory of " + p.getName() + (p.isDraft() ? " (working copy)" : ""),
+                    p.getId(), null, changes.isEmpty() ? null : Level.worst(Contract.worst(changes, Direction.REQUEST), Contract.worst(changes, Direction.RESPONSE)),
+                    "copy of v" + d.getCanonicalVersion()));
+        }
+        if (copies) notes.add(LineageService.PROJECT_FIELD_NOTE);
         if (objectsSeen.isEmpty()) notes.add("No canonical object holds this field yet.");
     }
 
