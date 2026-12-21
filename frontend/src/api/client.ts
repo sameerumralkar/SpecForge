@@ -79,6 +79,19 @@ export async function request<T>(method: string, url: string, body?: unknown): P
     credentials: 'same-origin',
     body: body === undefined ? undefined : JSON.stringify(body),
   })
+  return handle<T>(response, url)
+}
+
+/** Sends a file as the request body (POST), e.g. a zip of a folder; the answer is JSON, as with {@link request}. */
+export async function send<T>(url: string, file: Blob, contentType: string): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json', 'Content-Type': contentType }
+  const token = xsrfToken()
+  if (token) headers['X-XSRF-TOKEN'] = token
+  const response = await fetch(url, { method: 'POST', headers, credentials: 'same-origin', body: file })
+  return handle<T>(response, url)
+}
+
+async function handle<T>(response: Response, url: string): Promise<T> {
   if (response.status === 204) {
     return undefined as T
   }

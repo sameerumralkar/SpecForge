@@ -53,6 +53,9 @@ specforge:
     workspace: ${specforge.data-dir:./data}/repositories
     # Folders local repositories may be in. Empty: any folder while sign-in is off; none while it is on.
     local-roots: []
+    # The largest repository upload (a folder or .zip from someone's computer), unpacked. Uploads are kept in the
+    # workspace (uploads/), and only folders and files a scan reads are kept.
+    upload-max-bytes: 524288000
     # Scans at a time; each runs on a low-priority thread.
     scan-threads: 1
     # Tokens for private Git repositories, by name; give the token from the environment, never here in plain text:

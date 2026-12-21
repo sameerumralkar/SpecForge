@@ -27,12 +27,15 @@ public class RepositoryService {
                                     String businessDomain, String description, String includePaths, String excludePaths) {
     }
 
-    /** {@code credentialConfigured}: the named server secret has a token (its value is never shown). */
+    /**
+     * {@code credentialConfigured}: the named server secret has a token (its value is never shown). {@code uploaded}: an
+     * uploaded repository's files are on the server.
+     */
     public record RepositoryView(UUID id, String name, String location, CodeRepository.Type type, String branch, String credentialRef,
                                  boolean credentialConfigured, String businessDomain, String description, String includePaths,
                                  String excludePaths, Map<String, Object> detectedTechnologies, String lastCommitId, UUID lastScanId,
                                  Instant lastScanDate, CodeRepository.Status scanStatus, long objects, long fields, String createdBy,
-                                 Instant createdAt, ScanView activeScan) {
+                                 Instant createdAt, ScanView activeScan, boolean uploaded) {
     }
 
     public record ScanView(UUID id, UUID repositoryId, String repositoryName, RepositoryScan.Type type, CodeRepository.Status status,
@@ -60,10 +63,11 @@ public class RepositoryService {
     private final IntelProperties properties;
     private final AuditService audit;
     private final Access access;
+    private final RepositoryUploads uploads;
 
     public RepositoryService(CodeRepositories repositories, RepositoryScans scans, DiscoveredObjects objects, DiscoveredFields fields,
                              WorkspaceService workspaces, ScanService scanService, IntelProperties properties, AuditService audit,
-                             Access access) {
+                             Access access, RepositoryUploads uploads) {
         this.repositories = repositories;
         this.scans = scans;
         this.objects = objects;
@@ -73,6 +77,7 @@ public class RepositoryService {
         this.properties = properties;
         this.audit = audit;
         this.access = access;
+        this.uploads = uploads;
     }
 
     @Transactional(readOnly = true)
@@ -122,6 +127,22 @@ public class RepositoryService {
         log.info("Repository '{}' removed with its inventory", r.getName());
     }
 
+    /**
+     * Stores an upload (a zip of the folder) as the repository's files, replacing the previous upload. Refused while
+     * the repository is being scanned. Nothing in it is run; a scan reads it afterwards.
+     */
+    public RepositoryUploads.Result upload(UUID repositoryId, java.io.InputStream zip) {
+        CodeRepository r = require(repositoryId);
+        if (r.getType() != CodeRepository.Type.UPLOAD) throw ValidationErrors.single("file", r.getName() + " isn't an uploaded repository");
+        if (scans.existsByRepositoryIdAndStatusIn(repositoryId, List.of(CodeRepository.Status.QUEUED, CodeRepository.Status.RUNNING))) {
+            throw ValidationErrors.single("file", r.getName() + " is being scanned: wait for the scan, or cancel it, before uploading again");
+        }
+        RepositoryUploads.Result result = uploads.store(repositoryId, zip);
+        audit.record("REPOSITORY_UPLOADED", r.getName(), result.files() + " files, " + result.bytes() + " bytes"
+                + (result.skipped() > 0 ? ", " + result.skipped() + " left out" : ""));
+        return result;
+    }
+
     public ScanView scan(UUID repositoryId, ScanRequest request) {
         RepositoryScan s = scanService.request(repositoryId, request == null ? null : request.type(),
                 request == null ? null : request.token(), access.username());
@@ -160,7 +181,7 @@ public class RepositoryService {
                     .ifPresent(o -> errors.add("name", "another repository is already called " + o.getName()));
         }
         String location = ValidationErrors.trimToNull(q.location());
-        if (q.type() == null) errors.add("type", "choose LOCAL (a folder) or GIT (a URL)");
+        if (q.type() == null) errors.add("type", "choose LOCAL (a folder on the server), GIT (a URL) or UPLOAD (files from your computer)");
         if (location == null) errors.add("location", "is required");
         else if (q.type() == CodeRepository.Type.LOCAL) {
             String problem = workspaces.localFolderProblem(location);
@@ -168,6 +189,16 @@ public class RepositoryService {
         } else if (q.type() == CodeRepository.Type.GIT) {
             String problem = workspaces.gitUrlProblem(location);
             if (problem != null) errors.add("location", problem);
+        }
+        else if (q.type() == CodeRepository.Type.UPLOAD) {
+            // What was uploaded, for people to recognize it (the folder's or archive's name); the files are in the workspace.
+            errors.maxLength("location", location, 1000);
+            if (r.getType() != null && r.getType() != CodeRepository.Type.UPLOAD) {
+                errors.add("type", "a repository can't become an upload: add a new repository for the uploaded files");
+            }
+        }
+        if (r.getType() == CodeRepository.Type.UPLOAD && q.type() != null && q.type() != CodeRepository.Type.UPLOAD) {
+            errors.add("type", "an uploaded repository stays one: add a new repository instead");
         }
         String branch = ValidationErrors.trimToNull(q.branch());
         if (branch != null && (branch.length() > 200 || !branch.matches("[A-Za-z0-9._/@+-]+"))) {
@@ -179,7 +210,8 @@ public class RepositoryService {
             errors.add("credentialRef", "is not a server secret here" + (properties.getGitCredentials().isEmpty() ? " (none are set up)"
                     : "; choose " + String.join(", ", properties.getGitCredentials().keySet())));
         }
-        if (credential != null && q.type() == CodeRepository.Type.LOCAL) errors.add("credentialRef", "only Git repositories use a secret");
+        if (credential != null && q.type() != CodeRepository.Type.GIT) errors.add("credentialRef", "only Git repositories use a secret");
+        if (branch != null && q.type() == CodeRepository.Type.UPLOAD) errors.add("branch", "uploaded files are scanned as they are: leave the branch empty");
         errors.maxLength("businessDomain", ValidationErrors.trimToNull(q.businessDomain()), 100);
         errors.maxLength("description", ValidationErrors.trimToNull(q.description()), 2000);
         errors.maxLength("includePaths", ValidationErrors.trimToNull(q.includePaths()), 2000);
@@ -225,7 +257,7 @@ public class RepositoryService {
                 r.getExcludePaths(), r.getDetectedTechnologies() == null ? Map.of() : JSON.readValue(r.getDetectedTechnologies(), Map.class),
                 r.getLastCommitId(), r.getLastScanId(), r.getLastScanDate(), r.getScanStatus(),
                 objects.countByRepositoryIdAndRemovedInScanIdIsNull(r.getId()), fields.countByRepositoryIdAndRemovedInScanIdIsNull(r.getId()),
-                r.getCreatedBy(), r.getCreatedAt(), active);
+                r.getCreatedBy(), r.getCreatedAt(), active, r.getType() == CodeRepository.Type.UPLOAD && uploads.has(r.getId()));
     }
 
     @SuppressWarnings("unchecked")

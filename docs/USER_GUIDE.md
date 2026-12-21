@@ -1102,7 +1102,7 @@ confidential and is never sent anywhere.
 
 ### Add a repository
 
-**Add repository** registers one of two kinds:
+**Add repository** registers one of three kinds:
 
 - **Git URL**: an HTTPS URL and, optionally, a **branch** (empty: the default branch). For a private repository,
   give a **token** when you start a scan, or choose a **server secret**: a token the administrator gave the
@@ -1110,6 +1110,20 @@ confidential and is never sent anywhere.
   URLs with a password in them are refused.
 - **Folder on the server**: a folder SpecForge can read. With sign-in on, only folders under
   `specforge.intel.local-roots` are allowed.
+- **Upload from this computer**: choose a folder (or a `.zip` of one) on your own computer. **Add, upload and scan**
+  copies its files to the SpecForge server and starts a scan.
+  - In a chosen folder, the folders scans never read (build output, dependencies, tests, `.git`) are left out before
+    anything is sent, and the dialog says how many files and how much will go.
+  - The files are kept on the server, in its repository workspace, and only scanned there: nothing in them is run, and
+    they aren't sent anywhere else. If the folder or `.zip` has a single top folder, paths start inside it.
+  - **Upload new files** (the cloud button on the repository's row) replaces them with a newer copy and scans again,
+    so the scan's changes show what changed since the last upload. A failed upload leaves the previous files as they
+    were.
+  - An upload can be up to 500 MB unpacked (`specforge.intel.upload-max-bytes`) and 50,000 files. Files larger than a
+    scan reads (2 MB) are left out, and the upload says so. Archive paths that would land outside the repository's
+    folder are refused.
+  - Uploading needs **Manage and scan repositories**, like adding any repository. An uploaded repository stays one:
+    to scan the same code from Git instead, add a new repository.
 
 Optionally set a **business domain**, which every object found is given; without one, a domain is inferred from
 package names and shown as *inferred*. **Only these paths** and **Not these paths** take glob patterns such as
@@ -1277,8 +1291,9 @@ The **OpenAPI** tab of a canonical object shows its approved version as standalo
 ### Lineage
 
 **Object lineage** and **Field lineage** trace a definition from end to end: repository → source file → discovered
-object → discovered field → canonical field → canonical object → API specification (the project's copy) → endpoint.
-Start from a canonical or discovered object or field, or use **Lineage** on its page.
+object → discovered field → canonical field → canonical object → project field inventory → API specification (the
+project's copy) → endpoint. Start from a canonical or discovered object or field, or use **Lineage** on its page (or
+in the menu of a project field's **Canonical** tag).
 
 - Each kind of item has its own column, from the repositories on the left to the endpoints on the right. Select an
   item to see how it is linked and the approval decisions behind it. **Trace from here** starts again from it, so you
@@ -1289,6 +1304,9 @@ Start from a canonical or discovered object or field, or use **Lineage** on its 
   analysis and not reviewed yet. **Confirmed links only** hides the proposed ones.
 - From a canonical object you see the repository objects and fields it came from, their source files, the field
   mappings and approvals, the specifications holding a copy, and the endpoints using them.
+- From a canonical field you also see each project field inventory entry copied from it, with the version copied
+  and whether the project changed it since. Lineage stops at that entry: a field inventory entry is copied into the
+  project's objects by value, and which objects took it isn't recorded, so SpecForge doesn't guess from field names.
 - The walk goes upstream and downstream from where it starts, never sideways. A field's lineage shows that field's
   sources and uses, not everything its canonical field is mapped to.
 
@@ -1298,7 +1316,8 @@ Start from a canonical or discovered object or field, or use **Lineage** on its 
 
 - **Canonical version.** A draft, submitted or approved version, compared with the approved version before it. The
   approval queue and each canonical page link here. Each project's copy is compared with the version it actually
-  holds.
+  holds: copies of canonical objects, and, for a canonical field, the field inventory entries copied from it (listed
+  under the affected fields; no endpoint is traced from them, for the reason given under Lineage).
 - **Repository change.** Pick a scan. Its changes are listed worst first, with the canonical definitions each one is
   mapped to. A changed field is followed through its mappings to the canonical field, then to the specifications and
   endpoints that carry it. The analysis also says whether the field now differs from its canonical definition.

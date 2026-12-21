@@ -11,7 +11,9 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
+import CloudUploadOutlinedIcon from '@mui/icons-material/CloudUploadOutlined'
 import { ACTIVE, intel, intelKeys, type Repository, type RepositoryRequest, type ScanType } from '../../api/intel'
+import { buildZip, selectFolder, type Selection } from '../../lib/zip'
 import { errorText } from '../../lib/errors'
 import { useAccess } from '../../lib/access'
 import { ErrorSummary } from '../../components/ErrorSummary'
@@ -57,14 +59,14 @@ export function RepositoriesPage() {
   return (
     <>
       <IntelHeader title="Repositories"
-        subtitle="Folders and Git repositories whose objects and fields SpecForge reads. Scans run in the background; nothing in a repository is run."
+        subtitle="Git repositories, folders on the server, and folders uploaded from your computer, whose objects and fields SpecForge reads. Scans run in the background; nothing in a repository is run."
         actions={manage && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing('new')}>Add repository</Button>} />
       <Box sx={{ p: 3 }}>
         <ErrorSummary error={error ?? repos.error} />
         <Capabilities />
         {repos.data && repos.data.length === 0 && (
           <Alert severity="info" sx={{ mt: 2 }}>
-            No repositories yet.{manage ? ' Add a folder or a Git URL to scan.' : ' Ask an administrator to add one.'} The SpecForge source has test
+            No repositories yet.{manage ? ' Add a Git URL, a folder on the server, or upload a folder from your computer.' : ' Ask an administrator to add one.'} The SpecForge source has test
             repositories in <code>examples/repositories</code>.
           </Alert>
         )}
@@ -87,7 +89,8 @@ export function RepositoriesPage() {
                     <TableCell sx={{ maxWidth: 360 }}>
                       <Link component={RouterLink} to={`/intel/repositories/${r.id}`} sx={{ fontWeight: 600 }}>{r.name}</Link>
                       <Typography variant="caption" component="div" color="text.secondary" sx={{ ...mono, wordBreak: 'break-all' }}>
-                        {r.type === 'GIT' ? 'Git' : 'Folder'}: {r.location}{r.branch ? ` (${r.branch})` : ''}
+                        {r.type === 'GIT' ? 'Git' : r.type === 'UPLOAD' ? 'Uploaded' : 'Folder'}: {r.location}{r.branch ? ` (${r.branch})` : ''}
+                        {r.type === 'UPLOAD' && !r.uploaded && ' (nothing uploaded yet)'}
                       </Typography>
                       {r.businessDomain && <Chip size="small" label={r.businessDomain} sx={{ mt: 0.5 }} />}
                     </TableCell>
@@ -126,6 +129,13 @@ export function RepositoriesPage() {
                           <Tooltip title="Scan"><span>
                             <IconButton aria-label={`Scan ${r.name}`} disabled={!!r.activeScan} onClick={() => setScanning(r)}><PlayArrowIcon /></IconButton>
                           </span></Tooltip>
+                          {r.type === 'UPLOAD' && (
+                            <Tooltip title="Upload new files, then scan"><span>
+                              <IconButton aria-label={`Upload new files for ${r.name}`} disabled={!!r.activeScan} onClick={() => setEditing(r)}>
+                                <CloudUploadOutlinedIcon fontSize="small" />
+                              </IconButton>
+                            </span></Tooltip>
+                          )}
                           <Tooltip title="Change"><IconButton aria-label={`Change ${r.name}`} onClick={() => setEditing(r)}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip>
                           <Tooltip title="Remove"><span>
                             <IconButton aria-label={`Remove ${r.name}`} disabled={!!r.activeScan} onClick={() => setDeleting(r)}><DeleteOutlinedIcon fontSize="small" /></IconButton>
@@ -195,37 +205,72 @@ function RepositoryDialog({ repository, onClose, onSaved }: { repository: Reposi
     : { name: '', type: 'GIT', location: '', branch: '', credentialRef: '', businessDomain: '', description: '', includePaths: '', excludePaths: '' })
   const [error, setError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
+  // An upload: a chosen folder (packed here) or a .zip (sent as it is).
+  const [picked, setPicked] = useState<Selection | null>(null)
+  const [zipFile, setZipFile] = useState<File | null>(null)
+  const [progress, setProgress] = useState<string | null>(null)
+  // A repository added before its upload failed: trying again uploads to it rather than adding another.
+  const [createdId, setCreatedId] = useState<string | null>(null)
   const set = (patch: Partial<RepositoryRequest>) => setForm({ ...form, ...patch })
   const err = (f: string) => errorText(error, f)
+  const choose = (label: string, patch: { picked?: Selection | null; zip?: File | null }) => {
+    setPicked(patch.picked ?? null)
+    setZipFile(patch.zip ?? null)
+    setForm((f) => ({ ...f, location: label, name: f.name || label.replace(/\.zip$/i, '') }))
+  }
+  const hasFiles = !!picked || !!zipFile
   const save = async () => {
     setSaving(true)
+    setError(null)
     try {
       const body = { ...form, branch: form.type === 'GIT' ? form.branch || null : null, credentialRef: form.type === 'GIT' ? form.credentialRef || null : null }
-      if (repository) await intel.updateRepository(repository.id, body)
-      else await intel.createRepository(body)
+      let id = repository?.id ?? createdId
+      if (id) await intel.updateRepository(id, body)
+      else {
+        id = (await intel.createRepository(body)).id
+        setCreatedId(id)
+      }
+      if (form.type === 'UPLOAD' && hasFiles) {
+        let archive: Blob = zipFile!
+        if (picked) {
+          archive = await buildZip(picked.files, (done, total) => setProgress(`Packing files: ${done} of ${total}`))
+        }
+        setProgress(`Uploading ${megabytes(archive.size)}…`)
+        await intel.upload(id, archive)
+        setProgress('Starting the scan…')
+        await intel.scan(id, repository && repository.scanStatus !== 'NEVER' ? 'INCREMENTAL' : 'FULL')
+      }
       onSaved()
       onClose()
     } catch (e) {
       setError(e)
+      onSaved()
     } finally {
       setSaving(false)
+      setProgress(null)
     }
   }
+  const types: string[] = repository ? [repository.type] : ['GIT', 'LOCAL', 'UPLOAD']
   return (
     <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
       <DialogTitle>{repository ? `Change ${repository.name}` : 'Add a repository'}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField label="Name" value={form.name} onChange={(e) => set({ name: e.target.value })} error={!!err('name')} helperText={err('name')} />
-          <ToggleButtonGroup exclusive size="small" value={form.type} onChange={(_, v) => v && set({ type: v })} aria-label="Repository type">
-            <ToggleButton value="GIT">Git URL</ToggleButton>
-            <ToggleButton value="LOCAL">Folder on the server</ToggleButton>
+          <ToggleButtonGroup exclusive size="small" value={form.type} onChange={(_, v) => v && set({ type: v, location: '' })} aria-label="Repository type">
+            {types.includes('GIT') && <ToggleButton value="GIT">Git URL</ToggleButton>}
+            {types.includes('LOCAL') && <ToggleButton value="LOCAL">Folder on the server</ToggleButton>}
+            {types.includes('UPLOAD') && <ToggleButton value="UPLOAD">Upload from this computer</ToggleButton>}
           </ToggleButtonGroup>
-          <TextField label={form.type === 'GIT' ? 'Git URL' : 'Folder'} value={form.location} onChange={(e) => set({ location: e.target.value })}
+          {form.type === 'UPLOAD' && (
+            <UploadPicker selection={picked} zip={zipFile} existing={repository?.uploaded ?? false} error={err('file') ?? err('location')}
+              onFolder={(sel) => choose(sel.folder ?? 'upload', { picked: sel })} onZip={(f) => choose(f.name, { zip: f })} />
+          )}
+          {form.type !== 'UPLOAD' && <TextField label={form.type === 'GIT' ? 'Git URL' : 'Folder'} value={form.location} onChange={(e) => set({ location: e.target.value })}
             placeholder={form.type === 'GIT' ? 'https://bitbucket.example.com/scm/pay/customer-service.git' : '/srv/repositories/customer-service'}
             slotProps={{ htmlInput: { style: mono } }} error={!!err('location')}
             helperText={err('location') ?? (form.type === 'GIT' ? 'HTTPS. A private repository needs a token: with each scan, or a server secret below'
-              : 'A folder on the SpecForge server (allowed folders are set by an administrator)')} />
+              : 'A folder on the SpecForge server (allowed folders are set by an administrator)')} />}
           {form.type === 'GIT' && (
             <Stack direction="row" spacing={2}>
               <TextField label="Branch" value={form.branch ?? ''} onChange={(e) => set({ branch: e.target.value })} placeholder="main"
@@ -250,14 +295,54 @@ function RepositoryDialog({ repository, onClose, onSaved }: { repository: Reposi
               placeholder="**/generated/**" multiline minRows={2} sx={{ flex: 1 }} slotProps={{ htmlInput: { style: mono } }}
               error={!!err('excludePaths')} helperText={err('excludePaths') ?? 'Build output, tests and dependencies are skipped anyway'} />
           </Stack>
+          {progress && <Box><LinearProgress /><Typography variant="caption" color="text.secondary">{progress}</Typography></Box>}
           <ErrorSummary error={error} />
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" disabled={saving} onClick={save}>{repository ? 'Save' : 'Add'}</Button>
+        <Button onClick={onClose} disabled={saving}>Cancel</Button>
+        <Button variant="contained" disabled={saving || (form.type === 'UPLOAD' && !hasFiles && !repository && !createdId)} onClick={save}>
+          {form.type === 'UPLOAD' && hasFiles ? (repository || createdId ? 'Upload and scan' : 'Add, upload and scan') : repository ? 'Save' : 'Add'}
+        </Button>
       </DialogActions>
     </Dialog>
+  )
+}
+
+function megabytes(bytes: number): string {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+/**
+ * Chooses what to upload: a folder (its files are packed in the browser, without the folders scans never read) or a
+ * .zip (sent as it is). Nothing is sent until the dialog is saved.
+ */
+function UploadPicker({ selection, zip, existing, error, onFolder, onZip }: {
+  selection: Selection | null; zip: File | null; existing: boolean; error?: string; onFolder: (s: Selection) => void; onZip: (f: File) => void
+}) {
+  return (
+    <Box>
+      <Stack direction="row" spacing={1}>
+        <Button variant="outlined" component="label" startIcon={<CloudUploadOutlinedIcon />}>
+          Choose a folder…
+          <input hidden type="file" multiple aria-label="Folder to upload" ref={(el) => { el?.setAttribute('webkitdirectory', '') }}
+            onChange={(e) => { if (e.target.files?.length) onFolder(selectFolder(e.target.files)); e.target.value = '' }} />
+        </Button>
+        <Button variant="outlined" component="label">
+          Choose a .zip…
+          <input hidden type="file" accept=".zip,application/zip" aria-label="Zip to upload"
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) onZip(f); e.target.value = '' }} />
+        </Button>
+      </Stack>
+      <Typography variant="body2" sx={{ mt: 1 }} color={error ? 'error' : 'text.secondary'} role="status">
+        {error ?? (selection
+          ? `${selection.folder ?? 'Folder'}: ${selection.files.length} file${selection.files.length === 1 ? '' : 's'}, ${megabytes(selection.bytes)}`
+            + (selection.skipped ? ` (${selection.skipped} left out: build output, dependencies, tests, version control)` : '')
+          : zip ? `${zip.name}: ${megabytes(zip.size)}`
+            : existing ? 'Its files are on the server. Choose a folder or .zip to replace them.'
+              : 'The files are copied to the SpecForge server and scanned there. Nothing in them is run, and they aren\'t sent anywhere else.')}
+      </Typography>
+    </Box>
   )
 }
 

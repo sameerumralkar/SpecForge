@@ -1,8 +1,9 @@
-import { request } from './client'
+import { request, send } from './client'
 
 // ---- repository intelligence: repositories, scans, discovered inventories
 
-export type RepositoryType = 'LOCAL' | 'GIT'
+/** LOCAL: a folder on the server; GIT: a URL; UPLOAD: files sent from someone's computer. */
+export type RepositoryType = 'LOCAL' | 'GIT' | 'UPLOAD'
 export type ScanStatus = 'NEVER' | 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'PARTIAL' | 'FAILED' | 'CANCELLED'
 export type ScanType = 'FULL' | 'INCREMENTAL'
 
@@ -45,6 +46,16 @@ export interface Repository extends RepositoryRequest {
   createdBy: string | null
   createdAt: string
   activeScan: Scan | null
+  /** An uploaded repository's files are on the server. */
+  uploaded: boolean
+}
+
+/** What an upload kept, and what it left out. */
+export interface UploadResult {
+  files: number
+  bytes: number
+  skipped: number
+  skippedExamples: string[]
 }
 
 export interface UnsupportedReport {
@@ -284,6 +295,8 @@ export const intel = {
   createRepository: (body: RepositoryRequest) => request<Repository>('POST', `${base}/repositories`, body),
   updateRepository: (id: string, body: RepositoryRequest) => request<Repository>('PUT', `${base}/repositories/${id}`, body),
   deleteRepository: (id: string) => request<void>('DELETE', `${base}/repositories/${id}`),
+  /** A zip of the repository's files, replacing the previous upload. */
+  upload: (id: string, zip: Blob) => send<UploadResult>(`${base}/repositories/${id}/upload`, zip, 'application/zip'),
   files: (id: string) => request<ArtifactView[]>('GET', `${base}/repositories/${id}/files`),
   scan: (id: string, type: ScanType, token?: string) =>
     request<Scan>('POST', `${base}/repositories/${id}/scans`, { type, token: token || null }),

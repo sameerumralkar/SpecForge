@@ -13,7 +13,8 @@ import java.util.UUID;
 @Table(name = "repositories")
 public class CodeRepository {
 
-    public enum Type { LOCAL, GIT }
+    /** LOCAL: a folder on the server; GIT: a URL, cloned; UPLOAD: files sent from someone's computer, kept in the workspace. */
+    public enum Type { LOCAL, GIT, UPLOAD }
 
     /** NEVER until the first scan; then the status of the latest. */
     public enum Status { NEVER, QUEUED, RUNNING, SUCCEEDED, PARTIAL, FAILED, CANCELLED }

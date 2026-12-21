@@ -17,7 +17,7 @@ const REPO: Repository = {
     TYPESCRIPT: { label: 'TypeScript', files: 1, extracted: false },
   },
   lastCommitId: '0123456789abcdef', lastScanId: 's1', lastScanDate: '2026-12-15T10:00:00Z', scanStatus: 'SUCCEEDED', objects: 8, fields: 41,
-  createdBy: 'admin', createdAt: '2026-12-15T09:00:00Z', activeScan: null,
+  createdBy: 'admin', createdAt: '2026-12-15T09:00:00Z', activeScan: null, uploaded: false,
 }
 
 const SCAN: Scan = {
@@ -91,6 +91,33 @@ describe('Repository intelligence', () => {
     expect(screen.getByText(/never stored/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Start scan' }))
     expect(scan).toHaveBeenCalledWith('r1', 'FULL', 'secret-token')
+  })
+
+  it('adds a repository from a folder on this computer: packs it, uploads it and starts a scan', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(intel, 'repositories').mockResolvedValue([])
+    const create = vi.spyOn(intel, 'createRepository').mockResolvedValue({ ...REPO, id: 'u1', type: 'UPLOAD', name: 'orders', location: 'orders' })
+    const upload = vi.spyOn(intel, 'upload').mockResolvedValue({ files: 1, bytes: 14, skipped: 1, skippedExamples: [] })
+    const scan = vi.spyOn(intel, 'scan').mockResolvedValue(SCAN)
+    area('/intel/repositories')
+    await user.click(await screen.findByRole('button', { name: 'Add repository' }))
+    await user.click(screen.getByRole('button', { name: 'Upload from this computer' }))
+    expect(screen.getByRole('status')).toHaveTextContent('Nothing in them is run')
+    expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled()
+    const pick = (path: string, text: string) => {
+      const f = new File([text], path.split('/').pop()!)
+      Object.defineProperty(f, 'webkitRelativePath', { value: path })
+      return f
+    }
+    await user.upload(screen.getByLabelText('Folder to upload'), [pick('orders/src/Order.java', 'class Order {}'), pick('orders/node_modules/x.js', 'x')])
+    expect(screen.getByRole('status')).toHaveTextContent('orders: 1 file, 1 KB (1 left out')
+    expect(screen.getByLabelText('Name')).toHaveValue('orders')
+    await user.click(screen.getByRole('button', { name: 'Add, upload and scan' }))
+    await waitFor(() => expect(scan).toHaveBeenCalledWith('u1', 'FULL'))
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: 'orders', type: 'UPLOAD', location: 'orders' }))
+    const sent = upload.mock.calls[0][1]
+    expect(upload.mock.calls[0][0]).toBe('u1')
+    expect(sent.type).toBe('application/zip')
   })
 
   it('shows a running scan with its progress and lets it be cancelled', async () => {

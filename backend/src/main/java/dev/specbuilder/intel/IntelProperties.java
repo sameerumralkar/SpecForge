@@ -15,7 +15,9 @@ import java.util.Map;
  *   <li>{@code gitCredentials}: per Git host, a username and a token for private repositories, given to the server
  *   from its environment (e.g. {@code token: ${BITBUCKET_SCAN_TOKEN}}); a repository names one by its key. Tokens are
  *   never written to the database; a token can also be given with a single scan.</li>
- *   <li>{@code workspace}: where Git repositories are cloned (a copy per repository, refreshed by each scan).</li>
+ *   <li>{@code workspace}: where Git repositories are cloned (a copy per repository, refreshed by each scan), and
+ *   where uploaded repositories are kept ({@code uploads/}).</li>
+ *   <li>{@code uploadMaxBytes}: the largest upload (a folder or .zip from someone's computer), unpacked.</li>
  * </ul>
  */
 @ConfigurationProperties("specforge.intel")
@@ -25,6 +27,8 @@ public class IntelProperties {
     private String workspace = "./data/repositories";
     private long maxFileBytes = 2 * 1024 * 1024;
     private int maxFiles = 50_000;
+    /** The largest upload from someone's computer, unpacked. */
+    private long uploadMaxBytes = 500L * 1024 * 1024;
     private int scanThreads = 1;
     private int gitTimeoutSeconds = 300;
     /** Folders never read: build output, dependencies, version control. */
@@ -63,6 +67,8 @@ public class IntelProperties {
     public void setWorkspace(String workspace) { this.workspace = workspace; }
     public long getMaxFileBytes() { return maxFileBytes; }
     public void setMaxFileBytes(long maxFileBytes) { this.maxFileBytes = maxFileBytes; }
+    public long getUploadMaxBytes() { return uploadMaxBytes; }
+    public void setUploadMaxBytes(long uploadMaxBytes) { this.uploadMaxBytes = uploadMaxBytes; }
     public int getMaxFiles() { return maxFiles; }
     public void setMaxFiles(int maxFiles) { this.maxFiles = maxFiles; }
     public int getScanThreads() { return scanThreads; }

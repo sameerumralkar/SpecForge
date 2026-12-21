@@ -79,6 +79,16 @@ public class IntelController {
     // ---- scans
 
     /** Starts a scan in the background: 202 with the queued scan. The token is used for this scan only, never stored. */
+    /**
+     * The repository's files, as a zip in the request body (application/zip), replacing the previous upload. The
+     * archive is read as a stream: no form upload, so its size is limited by specforge.intel.upload-max-bytes only.
+     */
+    @PostMapping(value = "/repositories/{id}/upload", consumes = {"application/zip", "application/octet-stream"})
+    public dev.specbuilder.intel.repo.RepositoryUploads.Result upload(@PathVariable UUID id, jakarta.servlet.http.HttpServletRequest request)
+            throws java.io.IOException {
+        return repositories.upload(id, request.getInputStream());
+    }
+
     @PostMapping("/repositories/{id}/scans")
     public ResponseEntity<ScanView> scan(@PathVariable UUID id, @RequestBody(required = false) ScanRequest request) {
         return ResponseEntity.accepted().body(repositories.scan(id, request));

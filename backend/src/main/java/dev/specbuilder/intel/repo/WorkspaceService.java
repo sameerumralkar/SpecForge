@@ -27,7 +27,8 @@ import java.util.stream.Stream;
 
 /**
  * The files a scan reads. A local repository is read where it is (inside an allowed folder); a Git repository is
- * cloned (shallow, one branch) into the workspace and refreshed on later scans. A token for a private repository comes
+ * cloned (shallow, one branch) into the workspace and refreshed on later scans; an uploaded one is read from where
+ * its upload was unpacked ({@link RepositoryUploads}). A token for a private repository comes
  * with the scan or from a secret the server holds; it is used for that clone or fetch only and never stored. Nothing
  * in the repository is run: no hooks, no builds, no scripts.
  */
@@ -48,10 +49,12 @@ public class WorkspaceService {
 
     private final IntelProperties properties;
     private final AuthProperties auth;
+    private final RepositoryUploads uploads;
 
-    public WorkspaceService(IntelProperties properties, AuthProperties auth) {
+    public WorkspaceService(IntelProperties properties, AuthProperties auth, RepositoryUploads uploads) {
         this.properties = properties;
         this.auth = auth;
+        this.uploads = uploads;
     }
 
     /** Why a local folder may not be scanned, or null when it may. */
@@ -111,7 +114,14 @@ public class WorkspaceService {
     }
 
     public Workspace prepare(CodeRepository repo, String token) throws WorkspaceException {
-        return repo.getType() == CodeRepository.Type.LOCAL ? local(repo) : git(repo, token);
+        return switch (repo.getType()) {
+            case LOCAL -> local(repo);
+            case GIT -> git(repo, token);
+            case UPLOAD -> {
+                if (!uploads.has(repo.getId())) throw new WorkspaceException("Nothing has been uploaded yet: upload the folder or .zip first.", null);
+                yield new Workspace(uploads.folder(repo.getId()), null, null);
+            }
+        };
     }
 
     private Workspace local(CodeRepository repo) throws WorkspaceException {
@@ -196,6 +206,7 @@ public class WorkspaceService {
         if (repo.getType() == CodeRepository.Type.GIT) {
             delete(Path.of(properties.getWorkspace()).toAbsolutePath().normalize().resolve(repo.getId().toString()));
         }
+        if (repo.getType() == CodeRepository.Type.UPLOAD) uploads.delete(repo.getId());
     }
 
     private static void delete(Path dir) {

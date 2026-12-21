@@ -42,8 +42,8 @@ cd frontend && npm install && npm run dev  # UI on http://localhost:5173 (calls 
 Tests:
 
 ```bash
-cd backend && mvn test        # 270 tests; see the notes below
-cd frontend && npm test       # 176 component and unit tests (Vitest + Testing Library)
+cd backend && mvn test        # 273 tests; see the notes below
+cd frontend && npm test       # 181 component and unit tests (Vitest + Testing Library)
 ```
 
 - The PostgreSQL tests need Docker, and are skipped without it.
@@ -92,7 +92,10 @@ inventories and error codes, and the canonical fields, objects, domains, version
 
 ### Repository intelligence
 
-**Discover** (top bar) registers Git repositories and server folders, scans them in the background (a
+**Discover** (top bar) registers Git repositories, server folders and folders uploaded from someone's computer (packed
+into a zip in the browser and streamed to `POST /api/intel/repositories/{id}/upload` as `application/zip`; unpacked by
+`RepositoryUploads` into `<workspace>/uploads/<id>`, refusing paths outside it, leaving out the folders scans never
+read, and limited by `specforge.intel.upload-max-bytes`), scans them in the background (a
 low-priority thread pool, `specforge.intel.scan-threads`), and keeps the discovered objects, fields and
 relationships, with every change scan by scan. Scanners are pluggable (`dev.specbuilder.intel.scan.RepositoryScanner`:
 `supports`, `discover`, `extractObjects`, `extractFields`, `extractRelationships`). Java (JavaParser: source is
@@ -125,7 +128,8 @@ migration V25) with a hash of what was copied, so a change made in the project s
 user guide, section 23.
 
 Lineage, impact analysis and the dashboard (`dev.specbuilder.intel.lineage`) are read-only and add no tables. Lineage
-follows only stored links (scan records, mappings, version membership, `spec_object_references`, endpoint payloads)
+follows only stored links (scan records, mappings, version membership, `spec_object_references`, canonical field links
+on field inventory entries, endpoint payloads)
 and marks proposed mappings as inferred. `Contract` judges each difference as a request and as a response
 (Additive, Compatible, Unknown, Potentially breaking, Breaking); `ApiUsage` finds an object's endpoints and their
 direction, including through objects that hold it. The dashboard's figures are JPQL counts made on each request.
