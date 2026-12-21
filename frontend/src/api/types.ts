@@ -202,6 +202,18 @@ export interface FieldDefinition {
   field: Field
   /** Payload fields with the same name, "Money.currency". */
   usedIn: string[]
+  /** The approved canonical field version this entry was copied from, if it is such a copy. */
+  canonical?: CanonicalFieldLink | null
+}
+
+export interface CanonicalFieldLink {
+  fieldId: string
+  name: string | null
+  version: number
+  /** The canonical field's approved version now. */
+  latestVersion: number | null
+  /** Changed in the project since it was copied. */
+  modified: boolean
 }
 
 export interface ErrorCode extends ErrorCodeRequest {

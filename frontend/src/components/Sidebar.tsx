@@ -28,6 +28,8 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { UsagesDialog } from './UsagesDialog'
 import { NewEndpointDialog } from './NewEndpointDialog'
 import { NewPayloadDialog } from './NewPayloadDialog'
+import { ProjectActions } from './ProjectActions'
+import { sections } from '../lib/navigation'
 
 type Target = { kind: 'endpoint'; item: Endpoint } | { kind: 'payload'; item: Payload }
 
@@ -38,6 +40,9 @@ const LIBRARY_MENU = [
   { label: 'Object inventory', path: 'inventory', icon: <Inventory2OutlinedIcon fontSize="small" /> },
   { label: 'Error codes', path: 'errors', icon: <ReportOutlinedIcon fontSize="small" /> },
 ]
+
+/** The canonical definitions, which the shared library shows beside its own inventories. */
+const CANONICAL_MENU = sections().find((s) => s.id === 'library')!.groups.find((g) => g.group === 'Canonical definitions')!.items
 
 const MENU = [
   { label: 'Overview & settings', path: '', icon: <SettingsIcon fontSize="small" /> },
@@ -121,6 +126,7 @@ export function Sidebar({ projectId }: { projectId: string }) {
         {project.data && <Typography variant="caption" color="text.secondary">
           {isLibrary ? 'Shared by every project' : `${project.data.basePackage} · v${project.data.version}`}
         </Typography>}
+        {project.data && !isLibrary && <ProjectActions projectId={projectId} />}
       </Box>
       <List dense aria-label="Project menu">
         {(isLibrary ? LIBRARY_MENU : MENU).map((m) => {
@@ -133,6 +139,13 @@ export function Sidebar({ projectId }: { projectId: string }) {
           )
         })}
       </List>
+      {isLibrary && <List dense aria-label="Canonical definitions" subheader={<ListSubheader>Canonical definitions</ListSubheader>}>
+        {CANONICAL_MENU.map((m) => (
+          <ListItemButton key={m.to} onClick={() => navigate(m.to)} sx={{ py: 0.5, pl: 2 }}>
+            <ListItemText primary={m.label} slotProps={{ primary: { sx: { fontWeight: 500 } } }} />
+          </ListItemButton>
+        ))}
+      </List>}
       <Divider />
 
       {!isLibrary && <><List dense subheader={

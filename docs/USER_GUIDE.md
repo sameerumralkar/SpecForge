@@ -59,16 +59,20 @@ turned on. See [section 20](#20-sign-in-roles-and-approval).
 - **Home** (click **Spec Builder** at the top left): pick a project, then a quick-access card opens its
   **Capabilities**, **Endpoints**, **Object inventory** or **Field inventory**. Each card shows how much the
   project holds. Home opens on the project you last had open.
-- **Top bar:**
-  - the **project picker**;
-  - **Shared library**, the field inventory, object inventory and error codes every project can use (see
-    [The shared library](#the-shared-library));
+- **Top bar:** four areas, each a short menu. The area you are in is underlined.
+
+  | Area | What it holds |
+  |---|---|
+  | **Design** | your projects (choose one to open it), **All projects**, the **Canonical object selector**, and **New project** |
+  | **Discover** | what your current repositories define: **Repositories**, scan history, discovered objects and fields, similarity, duplicates and the review workbench (see [Repository intelligence](#23-repository-intelligence)) |
+  | **Shared Library** | the library's field inventory, object inventory and error codes, and every **canonical field and object** with its status, their domains, versions and approval queue (see [The shared library](#the-shared-library)) |
+  | **Insights** | the **Dashboard**, the **Capability map** (see [Capability map](#16-capability-map)), **Reports** (see [Reports](#15-reports)), lineage and impact analysis |
+
+  On the right: **Changes** (with four-eyes approval), **Help** (?) and your account, which holds
+  **Administration**. Discover and the lineage pages show only to people who may view repository intelligence.
+- **Project actions:** under the project's name, at the top of its left menu:
   - **Preview**, which opens the generated spec, code or diagrams beside the editor;
-  - **Generate**, which downloads specs, code or diagrams as a zip;
-  - **Capability map**, one project's capabilities, endpoints, objects and fields, to click through down and up
-    (see [Capability map](#16-capability-map));
-  - **Reports**, counts and details across your projects (see [Reports](#15-reports));
-  - **New project**.
+  - **Generate**, which downloads specs, code or diagrams as a zip.
 - **Left menu, at the top:** full pages for the project.
 
   | Page | What it is for |
@@ -93,15 +97,15 @@ turned on. See [section 20](#20-sign-in-roles-and-approval).
 - **The ? next to each screen's title:**
   - hover over it for a one-line description of the screen;
   - click it for a panel explaining what the screen is, what you can do there, and tips.
-- **User guide:** the **User guide** button in the top bar opens this guide inside the app, in a new tab,
+- **User guide:** **Help** (?) → **User guide** in the top bar opens this guide inside the app, in a new tab,
   with contents and search. The guide references in each help panel are links that open it at that section.
 - **Field tips:** hover over any field, or tab into it, to see what it is for. For example, hovering over
-  **Pattern (regex)** explains that the whole value must match the expression. The **Field tips** button in
+  **Pattern (regex)** explains that the whole value must match the expression. **Help** (?) → **Field tips** in
   the top bar turns them off and on, and your choice is remembered in this browser.
 
 ## 3. Create a project
 
-**New project** (top bar) offers three ways in:
+**Design** → **New project** (top bar) offers three ways in:
 
 - **Empty project…:** give a name, a base Java package (e.g. `com.acme.payments`), a version, and the
   default implementation style (see [Implementation styles](#implementation-styles)).
@@ -177,8 +181,8 @@ between the inventory and the structures.
 
 ### The shared library
 
-The **Shared library** (top bar) holds one field inventory, object inventory and set of error codes for every
-project. It works like a project's inventories, with the same editors, checks and duplicate checks, but it has
+The **Shared Library** (top bar) holds one field inventory, object inventory and set of error codes for every
+project, and lists every canonical field and object (see [Canonical definitions in the library](#canonical-definitions-in-the-library)). It works like a project's inventories, with the same editors, checks and duplicate checks, but it has
 no endpoints and generates nothing. Its **Library overview** shows what it holds.
 
 - **Use library items in a project:** on the project's **Field inventory**, **Object inventory** or **Error
@@ -192,6 +196,28 @@ no endpoints and generates nothing. Its **Library overview** shows what it holds
   library show a **Library** tag.
 - **Where each item is used:** in the library, each item says **Used in N projects** (hover for their names).
 - **Deleting** a library item leaves the projects' copies alone; they just lose their **Library** tag.
+
+#### Canonical definitions in the library
+
+The **Shared Library** menu also lists the canonical registry: **Canonical fields**, **Canonical objects**, **Business
+domains**, **Versions** and the **Approval queue**. Every canonical definition is listed with its status (draft,
+waiting for approval, approved, superseded). They are read from the registry, not copied into the library, so
+there is only ever one definition, and approved versions never change.
+
+- **Add from library…** in a project has two more tabs, **Canonical objects** and **Canonical fields**. Only
+  definitions with an approved version can be chosen; the others are listed, greyed out, with the reason.
+- **A canonical object** is copied with every object it needs, at their approved versions, as described in
+  [Using canonical objects in a specification](#the-canonical-registry).
+- **A canonical field** is copied into the project's field inventory at its approved version. Its entry shows a
+  **Canonical v1** tag; the tag also says when the project changed the entry since (**changed**) and when a newer
+  version was approved (**v2 available**). Its menu opens the canonical field, **Update to v2** (which says when it
+  would replace the project's changes), or **Unlink** (the entry stays, as the project's own).
+- A project field of the same name that isn't a copy of the canonical field is never taken for it: the copy is
+  refused until you rename or remove the project's field. The same name doesn't always mean the same field.
+- A canonical field's **Used in** tab lists the projects that hold a copy. Exports and working copies keep the link,
+  and a live project under four-eyes approval takes canonical fields through a change, like any other edit.
+- Seeing the canonical definitions needs only permission to view projects. Their mappings to discovered fields and
+  objects, lineage and impact show repository content, so they need permission to view repository intelligence.
 
 The library was first filled from your projects' own inventories. The same item in several projects became one
 library item, and different items with the same name were kept apart under numbered names. The **Library
@@ -668,7 +694,7 @@ An import either succeeds completely or creates nothing. Each error names the pa
 
 ## 15. Reports
 
-**Reports** in the top bar opens four reports, one per tab. They read the saved projects as they are now and
+**Insights** → **Reports** in the top bar opens four reports, one per tab. They read the saved projects as they are now and
 change nothing.
 
 | Report | Shows |
@@ -692,7 +718,7 @@ a capability (report 2).
 
 ## 16. Capability map
 
-**Capability map** in the top bar shows one project's capabilities, endpoints, objects and fields, linked, to
+**Insights** → **Capability map** in the top bar shows one project's capabilities, endpoints, objects and fields, linked, to
 click through in two directions, one per tab. **Project on the map** picks the project; at first it shows the
 first project that has capabilities. **Open in the editor** (or the arrow at the top of a column) opens the
 item you are on.
@@ -1068,7 +1094,7 @@ with earlier output**, and has versions: each table and view gets its next versi
 
 ## 23. Repository intelligence
 
-**Repositories** in the top bar is where SpecForge reads existing repositories, finds the objects and fields they
+**Discover** in the top bar is where SpecForge reads your current repositories, finds the objects and fields they
 define, and keeps them in two inventories. It is the first step towards a standard set of fields and objects. You
 need the **View repository intelligence** permission to see it. Admin, SA Maker and SA Checker have it.
 **Manage and scan repositories** (Admin) adds repositories and starts scans. Repository content is treated as

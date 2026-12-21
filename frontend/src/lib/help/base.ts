@@ -19,7 +19,7 @@ export const BASE_HELP: HelpBundle = {
     },
     library: {
       title: 'Shared library',
-      summary: 'One field inventory, object inventory and set of error codes for every project. Projects copy what they need from it.',
+      summary: 'One field inventory, object inventory and set of error codes for every project, beside the canonical fields and objects. Projects copy what they need from it.',
       sections: [
         { heading: 'What this is', items: [
           'The library holds fields, objects and error codes, like a project\'s inventories, but for all projects at once. It has no endpoints and generates nothing.',
@@ -30,6 +30,10 @@ export const BASE_HELP: HelpBundle = {
           'The copies belong to the project: change them freely. Changing the library never changes a project, so a project\'s specs and code only change when you change the project.',
           'A project\'s own item has an Add to library button. Items linked to the library show a Library tag.',
           'In the library, each item says which projects use it.',
+        ] },
+        { heading: 'Canonical definitions', items: [
+          'The Shared Library menu also lists every canonical field and object from the registry, with its status, and their domains, versions and approval queue. They are read from the registry, not copied into the library.',
+          'Add from library… has Canonical objects and Canonical fields tabs. Only approved versions can be copied in; a copy stays linked to its version, with a Canonical tag, and can be updated to a newer approved version or unlinked.',
         ] },
       ],
       tips: ['Keep shared building blocks (Money, Address, ids, amounts, common error codes) in the library, and project-specific ones in the project.'],

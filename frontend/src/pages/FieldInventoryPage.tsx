@@ -1,5 +1,6 @@
 import { VersionChip } from '../components/versions/VersionChip'
 import { LibraryControls, LibraryMark, LibraryNotice } from '../components/library/LibraryControls'
+import { CanonicalFieldMark } from '../components/library/CanonicalFieldMark'
 import { saveChecked } from '../lib/duplicates'
 import { useState } from 'react'
 import { useParams } from 'react-router'
@@ -130,6 +131,7 @@ export function FieldInventoryPage() {
                       </Tooltip>}
                 </TableCell>
                 <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                  <CanonicalFieldMark projectId={projectId!} definition={d} />
                   <LibraryMark projectId={projectId!} kind="fields" id={d.id} name={d.field.name} libraryId={d.libraryId} />
                   <Tooltip title="Edit"><IconButton size="small" aria-label={`Edit ${d.field.name}`} onClick={() => setEditing(d)}><EditOutlinedIcon fontSize="small" /></IconButton></Tooltip>
                   <Tooltip title="Duplicate"><IconButton size="small" aria-label={`Duplicate ${d.field.name}`} onClick={() => duplicate(d)}><ContentCopyIcon fontSize="small" /></IconButton></Tooltip>

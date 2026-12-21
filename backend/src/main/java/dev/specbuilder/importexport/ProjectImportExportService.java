@@ -107,7 +107,7 @@ public class ProjectImportExportService {
                 fieldInventory.isEmpty() ? null : fieldInventory,
                 levels.equals(CapabilityService.DEFAULT_LEVELS) ? null : levels,
                 capabilityTree.isEmpty() ? null : capabilityTree,
-                flowData(projectId), databaseData(projectId));
+                flowData(projectId), databaseData(projectId), nullIfEmpty(specReferences.fieldsForExport(projectId)));
     }
 
     /** The libraries added to the generated code, or null for none. */
@@ -351,13 +351,21 @@ public class ProjectImportExportService {
         }
 
         List<FieldData> inventory = data.fieldInventory() == null ? List.of() : data.fieldInventory();
+        Map<String, UUID> fieldIds = new HashMap<>();
         for (int i = 0; i < inventory.size(); i++) {
             FieldData f = inventory.get(i);
             String at = "fieldInventory[" + i + "]";
             List<UUID> fieldCodes = codeRefs(codeIds, f.errorCodes(), at + ".errorCodes");
-            prefixed(at, () -> fieldDefinitions.create(projectId, new FieldDto(f.name(), f.type(), f.itemType(), null, null, f.required(),
+            FieldDefinitionView created = prefixed(at, () -> fieldDefinitions.create(projectId, new FieldDto(f.name(), f.type(), f.itemType(), null, null, f.required(),
                     f.format(), f.description(), f.example(), f.minLength(), f.maxLength(), f.minimum(), f.maximum(), f.pattern(),
                     f.enumValues(), fieldCodes)));
+            fieldIds.put(created.field().name().toLowerCase(Locale.ROOT), created.id());
+        }
+        if (data.canonicalFields() != null) {
+            for (ProjectExport.CanonicalFieldRefData link : data.canonicalFields()) {
+                UUID id = link == null || link.field() == null ? null : fieldIds.get(link.field().toLowerCase(Locale.ROOT));
+                if (id != null) specReferences.restoreField(projectId, id, link);
+            }
         }
 
         // Payloads first without fields, so fields can refer to any of them; then with fields.

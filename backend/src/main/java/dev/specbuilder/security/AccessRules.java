@@ -113,6 +113,8 @@ public final class AccessRules {
         rule(W, "/api/projects/{id}/canonical-objects", Need.of(Feature.OBJECT_EDIT));
         rule(W, "/api/projects/{id}/canonical-objects/**", Need.of(Feature.OBJECT_EDIT));
         rule(W, "/api/projects/{id}/field-definitions/**", Need.of(Feature.FIELD_INVENTORY_EDIT));
+        rule(W, "/api/projects/{id}/canonical-fields", Need.of(Feature.FIELD_INVENTORY_EDIT));
+        rule(W, "/api/projects/{id}/canonical-fields/**", Need.of(Feature.FIELD_INVENTORY_EDIT));
         rule(W, "/api/projects/{id}/error-codes/**", Need.of(Feature.ERROR_CODE_EDIT));
         rule("POST", "/api/projects", Need.of(Feature.PROJECT_CREATE));
         rule("POST", "/api/projects/import/**", Need.of(Feature.PROJECT_CREATE));

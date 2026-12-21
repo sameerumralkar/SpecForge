@@ -132,6 +132,7 @@ public class RegistryService {
     private final SourceArtifacts artifacts;
     private final dev.specbuilder.repository.ProjectRepository projects;
     private final dev.specbuilder.repository.PayloadRepository payloads;
+    private final dev.specbuilder.repository.FieldDefinitionRepository fieldDefinitions;
     final Access access;
     final AuditService audit;
 
@@ -140,7 +141,7 @@ public class RegistryService {
                            ObjectMappings objectMappings, SpecObjectReferences references, DiscoveredFields discoveredFields,
                            DiscoveredObjects discoveredObjects, CodeRepositories repositories, SourceArtifacts artifacts,
                            dev.specbuilder.repository.ProjectRepository projects, dev.specbuilder.repository.PayloadRepository payloads,
-                           Access access, AuditService audit) {
+                           dev.specbuilder.repository.FieldDefinitionRepository fieldDefinitions, Access access, AuditService audit) {
         this.domains = domains;
         this.fields = fields;
         this.objects = objects;
@@ -156,6 +157,7 @@ public class RegistryService {
         this.artifacts = artifacts;
         this.projects = projects;
         this.payloads = payloads;
+        this.fieldDefinitions = fieldDefinitions;
         this.access = access;
         this.audit = audit;
     }
@@ -264,7 +266,19 @@ public class RegistryService {
         boolean hidden = !access.can(Feature.INTEL_VIEW);
         return new Detail(s, f.getCurrentVersion() == null ? null : versionView(version(id, f.getCurrentVersion())),
                 f.getOpenVersion() == null ? null : versionView(version(id, f.getOpenVersion())), versionSummaries(id),
-                hidden ? List.of() : mappingViews("FIELD", ms), hidden, usedIn, List.of());
+                hidden ? List.of() : mappingViews("FIELD", ms), hidden, usedIn, fieldProjectUses(id));
+    }
+
+    /** The projects whose field inventory holds a copy of the field, with the version copied. */
+    private List<ProjectUse> fieldProjectUses(UUID id) {
+        List<ProjectUse> out = new ArrayList<>();
+        for (dev.specbuilder.domain.FieldDefinition d : fieldDefinitions.findByCanonicalFieldId(id)) {
+            dev.specbuilder.domain.Project p = d.getProject();
+            out.add(new ProjectUse(p.getId(), p.getName() + (p.isDraft() ? " (working copy)" : ""), d.getField().getName(),
+                    d.getCanonicalVersion() == null ? 0 : d.getCanonicalVersion()));
+        }
+        out.sort(Comparator.comparing(ProjectUse::projectName, String.CASE_INSENSITIVE_ORDER));
+        return out;
     }
 
     public Detail createField(FieldRequest r) {

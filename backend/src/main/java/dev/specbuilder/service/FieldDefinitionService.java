@@ -3,6 +3,9 @@ package dev.specbuilder.service;
 import dev.specbuilder.api.dto.FieldDefinitionView;
 import dev.specbuilder.api.dto.FieldDto;
 import dev.specbuilder.domain.*;
+import dev.specbuilder.intel.registry.CanonicalField;
+import dev.specbuilder.intel.registry.CanonicalFields;
+import dev.specbuilder.intel.registry.Definitions;
 import dev.specbuilder.repository.FieldDefinitionRepository;
 import dev.specbuilder.repository.PayloadRepository;
 import dev.specbuilder.validation.NotFoundException;
@@ -26,13 +29,26 @@ public class FieldDefinitionService {
     private final FieldDefinitionRepository definitions;
     private final PayloadRepository payloads;
     private final ErrorCodeService errorCodes;
+    private final CanonicalFields canonicalFields;
 
     public FieldDefinitionService(ProjectService projectService, FieldDefinitionRepository definitions, PayloadRepository payloads,
-                                  ErrorCodeService errorCodes) {
+                                  ErrorCodeService errorCodes, CanonicalFields canonicalFields) {
         this.projectService = projectService;
         this.definitions = definitions;
         this.payloads = payloads;
         this.errorCodes = errorCodes;
+        this.canonicalFields = canonicalFields;
+    }
+
+    /**
+     * What a field inventory entry says, for telling whether a canonical copy was changed in the project: its name,
+     * type and checks. Whether it is required and its error codes are the project's own, so they don't count.
+     */
+    public static String canonicalHash(FieldDto f) {
+        return Definitions.sha(String.join("|", String.valueOf(f.name()), String.valueOf(f.type()), String.valueOf(f.itemType()),
+                String.valueOf(f.format()), String.valueOf(f.description()), String.valueOf(f.example()), String.valueOf(f.minLength()),
+                String.valueOf(f.maxLength()), String.valueOf(f.minimum()), String.valueOf(f.maximum()), String.valueOf(f.pattern()),
+                String.valueOf(f.enumValues() == null || f.enumValues().isEmpty() ? null : f.enumValues())));
     }
 
     @Transactional(readOnly = true)
@@ -131,8 +147,16 @@ public class FieldDefinitionService {
     }
 
     private FieldDefinitionView view(FieldDefinition d, Map<String, List<String>> usedIn) {
-        return new FieldDefinitionView(d.getId(), d.getProject().getId(), Views.field(d.getField()),
-                usedIn.getOrDefault(d.getField().getName().toLowerCase(Locale.ROOT), List.of()), d.getLibraryId());
+        FieldDto field = Views.field(d.getField());
+        FieldDefinitionView.CanonicalLink canonical = null;
+        if (d.getCanonicalFieldId() != null) {
+            CanonicalField c = canonicalFields.findById(d.getCanonicalFieldId()).orElse(null);
+            canonical = new FieldDefinitionView.CanonicalLink(d.getCanonicalFieldId(), c == null ? null : c.getName(),
+                    d.getCanonicalVersion() == null ? 0 : d.getCanonicalVersion(), c == null ? null : c.getCurrentVersion(),
+                    !canonicalHash(field).equals(d.getCanonicalHash()));
+        }
+        return new FieldDefinitionView(d.getId(), d.getProject().getId(), field,
+                usedIn.getOrDefault(d.getField().getName().toLowerCase(Locale.ROOT), List.of()), d.getLibraryId(), canonical);
     }
 
     /** "currency" → ["Money.currency", "Fee.currency"]: payload fields by lower-case name. */

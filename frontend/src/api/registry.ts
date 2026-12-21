@@ -1,5 +1,5 @@
 import { request } from './client'
-import type { FieldType } from './types'
+import type { FieldDefinition, FieldType } from './types'
 
 // ---- the canonical registry: domains, canonical fields and objects, versions, mappings, and their use in projects
 
@@ -252,6 +252,12 @@ function query(filter: object): string {
   return q.size ? `?${q}` : ''
 }
 
+/** What using canonical fields did: field inventory entries created, and those already there. */
+export interface UseFieldsResult {
+  created: string[]
+  kept: string[]
+}
+
 export interface ListFilter {
   q?: string
   domainId?: string
@@ -304,6 +310,12 @@ export const registry = {
   updateReference: (projectId: string, referenceId: string, force = false, version?: number | null) =>
     request<UseResult>('POST', `/api/projects/${projectId}/canonical-objects/${referenceId}/update`, { version: version ?? null, force }),
   unlink: (projectId: string, referenceId: string) => request<void>('DELETE', `/api/projects/${projectId}/canonical-objects/${referenceId}`),
+  useFields: (projectId: string, canonicalFieldIds: string[]) =>
+    request<UseFieldsResult>('POST', `/api/projects/${projectId}/canonical-fields`, { canonicalFieldIds }),
+  updateFieldCopy: (projectId: string, fieldDefinitionId: string, force = false) =>
+    request<FieldDefinition>('POST', `/api/projects/${projectId}/canonical-fields/${fieldDefinitionId}/update`, { force }),
+  unlinkFieldCopy: (projectId: string, fieldDefinitionId: string) =>
+    request<void>('DELETE', `/api/projects/${projectId}/canonical-fields/${fieldDefinitionId}`),
 }
 
 export const registryKeys = {

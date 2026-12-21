@@ -27,6 +27,15 @@ public class FieldDefinition {
     @Column(name = "library_id")
     private UUID libraryId;
 
+    /** The approved canonical field version this was copied from, if any, and the hash of what was copied. */
+    @Column(name = "canonical_field_id")
+    private UUID canonicalFieldId;
+
+    @Column(name = "canonical_version")
+    private Integer canonicalVersion;
+
+    @Column(name = "canonical_hash")
+    private String canonicalHash;
 
     protected FieldDefinition() {
     }
@@ -37,6 +46,16 @@ public class FieldDefinition {
 
     public UUID getLibraryId() { return libraryId; }
     public void setLibraryId(UUID libraryId) { this.libraryId = libraryId; }
+    public UUID getCanonicalFieldId() { return canonicalFieldId; }
+    public Integer getCanonicalVersion() { return canonicalVersion; }
+    public String getCanonicalHash() { return canonicalHash; }
+
+    public void linkCanonical(UUID fieldId, Integer version, String hash) {
+        this.canonicalFieldId = fieldId;
+        this.canonicalVersion = version;
+        this.canonicalHash = hash;
+    }
+
     public UUID getId() { return id; }
     public Project getProject() { return project; }
     public PayloadField getField() { return field; }

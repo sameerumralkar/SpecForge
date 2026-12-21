@@ -290,6 +290,70 @@ class CanonicalRegistryApiTest {
     }
 
     @Test
+    void projectsUseApprovedCanonicalFieldsInTheirFieldInventory() throws Exception {
+        String iban = field("ibanF" + tag, null, def("STRING", 34));
+        String draft = field("draftF" + tag, null, def("STRING", 5));
+        String project = call("POST", "/api/projects", Map.of("name", "Canonical fields " + tag, "version", "1.0.0",
+                "basePackage", "com.example.canonf" + tag.replaceAll("[^a-z]", "")), 201).get("id").asString();
+        String fields = "/api/projects/" + project + "/canonical-fields";
+
+        // Only approved versions can be used.
+        assertThat(call("POST", fields, Map.of("canonicalFieldIds", List.of(iban)), 400).toString()).contains("no approved version");
+        approve("fields", iban);
+        // A project field of the same name that isn't a copy is never taken for the canonical one: nothing is copied.
+        JsonNode own = call("POST", "/api/projects/" + project + "/field-definitions", Map.of("name", "IBANF" + tag, "type", "STRING"), 201);
+        assertThat(call("POST", fields, Map.of("canonicalFieldIds", List.of(iban)), 400).toString()).contains("its own field called IBANF" + tag);
+        call("DELETE", "/api/projects/" + project + "/field-definitions/" + own.get("id").asString(), null, 204);
+
+        JsonNode used = call("POST", fields, Map.of("canonicalFieldIds", List.of(iban)), 200);
+        assertThat(used.get("created").toString()).contains("ibanF" + tag + " (v1)");
+        JsonNode entry = only(call("GET", "/api/projects/" + project + "/field-definitions", null, 200));
+        assertThat(entry.at("/field/maxLength").asInt()).isEqualTo(34);
+        assertThat(entry.at("/canonical/fieldId").asString()).isEqualTo(iban);
+        assertThat(entry.at("/canonical/version").asInt()).isEqualTo(1);
+        assertThat(entry.at("/canonical/modified").asBoolean()).isFalse();
+        // Using it again keeps the copy; the canonical field lists the project.
+        assertThat(call("POST", fields, Map.of("canonicalFieldIds", List.of(iban)), 200).get("kept").toString()).contains("ibanF" + tag);
+        assertThat(call("GET", "/api/canonical/fields/" + iban, null, 200).get("projects").toString()).contains("Canonical fields " + tag);
+        // The discovered and canonical definitions are untouched; a draft canonical field still can't be used.
+        call("POST", fields, Map.of("canonicalFieldIds", List.of(draft)), 400);
+
+        // Export keeps the link, and an import restores it.
+        JsonNode export = call("GET", "/api/projects/" + project + "/export", null, 200);
+        assertThat(export.get("canonicalFields").toString()).contains(iban);
+        ((tools.jackson.databind.node.ObjectNode) export.get("project")).put("name", "Canonical fields copy " + tag);
+        String copy = call("POST", "/api/projects/import", export.toString(), 201).at("/project/id").asString();
+        assertThat(only(call("GET", "/api/projects/" + copy + "/field-definitions", null, 200)).at("/canonical/fieldId").asString()).isEqualTo(iban);
+
+        // A newer approved version: the copy can move to it, unless the project changed it (then only when forced).
+        call("POST", "/api/canonical/fields/" + iban + "/versions", null, 200);
+        call("PUT", "/api/canonical/fields/" + iban + "/draft", Map.of("name", "ibanF" + tag, "definition", def("STRING", 42)), 200);
+        approve("fields", iban);
+        entry = only(call("GET", "/api/projects/" + project + "/field-definitions", null, 200));
+        assertThat(entry.at("/canonical/latestVersion").asInt()).isEqualTo(2);
+        String entryId = entry.get("id").asString();
+        Map<String, Object> changed = new HashMap<>(Map.of("name", "ibanF" + tag, "type", "STRING", "maxLength", 30));
+        call("PUT", "/api/projects/" + project + "/field-definitions/" + entryId, changed, 200);
+        assertThat(only(call("GET", "/api/projects/" + project + "/field-definitions", null, 200)).at("/canonical/modified").asBoolean()).isTrue();
+        assertThat(call("POST", fields + "/" + entryId + "/update", Map.of(), 400).toString()).contains("changed in this project");
+        JsonNode updated = call("POST", fields + "/" + entryId + "/update", Map.of("force", true), 200);
+        assertThat(updated.at("/field/maxLength").asInt()).isEqualTo(42);
+        assertThat(updated.at("/canonical/version").asInt()).isEqualTo(2);
+        assertThat(updated.at("/canonical/modified").asBoolean()).isFalse();
+
+        // Unlinking keeps the entry as the project's own.
+        call("DELETE", fields + "/" + entryId, null, 204);
+        entry = only(call("GET", "/api/projects/" + project + "/field-definitions", null, 200));
+        assertThat(entry.at("/field/name").asString()).isEqualTo("ibanF" + tag);
+        assertThat(entry.get("canonical").isNull()).isTrue();
+    }
+
+    static JsonNode only(JsonNode list) {
+        assertThat(list.size()).as(list.toString()).isEqualTo(1);
+        return list.get(0);
+    }
+
+    @Test
     void accessRules() {
         assertThat(AccessRules.need("GET", "/api/canonical/objects").toString()).contains(Feature.PROJECT_VIEW.name());
         assertThat(AccessRules.need("GET", "/api/canonical/discovered/objects/x/mappings").toString()).contains(Feature.INTEL_VIEW.name());
@@ -298,6 +362,8 @@ class CanonicalRegistryApiTest {
         assertThat(AccessRules.need("POST", "/api/canonical/versions/x/approve").toString()).contains(Feature.CANONICAL_APPROVE.name());
         assertThat(AccessRules.need("POST", "/api/canonical/mappings/objects/x/reject").toString()).contains(Feature.CANONICAL_APPROVE.name());
         assertThat(AccessRules.need("POST", "/api/projects/" + UUID.randomUUID() + "/canonical-objects").toString()).contains(Feature.OBJECT_EDIT.name());
+        assertThat(AccessRules.need("POST", "/api/projects/" + UUID.randomUUID() + "/canonical-fields").toString()).contains(Feature.FIELD_INVENTORY_EDIT.name());
+        assertThat(AccessRules.need("DELETE", "/api/projects/" + UUID.randomUUID() + "/canonical-fields/x").toString()).contains(Feature.FIELD_INVENTORY_EDIT.name());
         assertThat(Feature.MAKER).contains(Feature.CANONICAL_EDIT).doesNotContain(Feature.CANONICAL_APPROVE);
         assertThat(Feature.CHECKER).contains(Feature.CANONICAL_APPROVE).doesNotContain(Feature.CANONICAL_EDIT);
     }

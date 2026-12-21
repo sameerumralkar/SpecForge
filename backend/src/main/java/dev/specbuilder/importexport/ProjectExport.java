@@ -17,7 +17,14 @@ import java.util.List;
 public record ProjectExport(String format, Integer version, ProjectData project, List<PayloadData> payloads,
                             List<EndpointData> endpoints, List<ErrorCodeData> errorCodes, List<FieldData> fieldInventory,
                             List<String> capabilityLevels, List<CapabilityData> capabilities, List<FlowData> flows,
-                            dev.specbuilder.database.DbModel.Design database) {
+                            dev.specbuilder.database.DbModel.Design database, List<CanonicalFieldRefData> canonicalFields) {
+
+    /** Before canonical field links. */
+    public ProjectExport(String format, Integer version, ProjectData project, List<PayloadData> payloads, List<EndpointData> endpoints,
+                         List<ErrorCodeData> errorCodes, List<FieldData> fieldInventory, List<String> capabilityLevels,
+                         List<CapabilityData> capabilities, List<FlowData> flows, dev.specbuilder.database.DbModel.Design database) {
+        this(format, version, project, payloads, endpoints, errorCodes, fieldInventory, capabilityLevels, capabilities, flows, database, null);
+    }
 
     /** Before the database design. */
     public ProjectExport(String format, Integer version, ProjectData project, List<PayloadData> payloads, List<EndpointData> endpoints,
@@ -112,6 +119,13 @@ public record ProjectExport(String format, Integer version, ProjectData project,
      * change made in the project since still shows). Restored on import only where the registry has the object.
      */
     public record CanonicalRefData(java.util.UUID objectId, String name, Integer version, String contentHash) {
+    }
+
+    /**
+     * A field inventory entry that is a copy of a canonical field version: the entry's name, the canonical field and
+     * version, and the hash of what was copied. Restored on import only where the registry has the field.
+     */
+    public record CanonicalFieldRefData(String field, java.util.UUID fieldId, String name, Integer version, String contentHash) {
     }
 
     public record FieldData(String name, FieldType type, FieldType itemType, String refPayload, Boolean required,

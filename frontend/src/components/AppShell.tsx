@@ -1,183 +1,149 @@
-import { useMemo, useState } from 'react'
-import { Outlet, useNavigate, useParams } from 'react-router'
-import { Alert, AppBar, Box, Button, ListItemText, Menu, MenuItem, Snackbar, TextField, ToggleButton, Toolbar, Tooltip, Typography } from '@mui/material'
+import { Fragment, useMemo, useState } from 'react'
+import { Outlet, useLocation, useNavigate, useParams } from 'react-router'
+import {
+  AppBar, Box, Button, Divider, IconButton, ListItemIcon, ListItemText, ListSubheader, Menu, MenuItem, Switch, Toolbar, Tooltip, Typography,
+} from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown'
-import BoltIcon from '@mui/icons-material/Bolt'
-import VerticalSplitIcon from '@mui/icons-material/VerticalSplit'
-import TipsAndUpdatesOutlinedIcon from '@mui/icons-material/TipsAndUpdatesOutlined'
+import CheckIcon from '@mui/icons-material/Check'
+import HelpOutlineIcon from '@mui/icons-material/HelpOutlineOutlined'
 import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined'
-import SourceOutlinedIcon from '@mui/icons-material/SourceOutlined'
-import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined'
-import HubOutlinedIcon from '@mui/icons-material/HubOutlined'
-import LocalLibraryOutlinedIcon from '@mui/icons-material/LocalLibraryOutlined'
+import TipsAndUpdatesOutlinedIcon from '@mui/icons-material/TipsAndUpdatesOutlined'
 import { FieldHelpLayer } from './help/FieldHelpLayer'
 import { DuplicateDialogHost } from './DuplicateDialogHost'
 import { setFieldHelpOn, useFieldHelpOn } from './help/fieldHelpStore'
-import { useQueryClient } from '@tanstack/react-query'
-import { api, downloads } from '../api/client'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { api } from '../api/client'
 import { PreviewContext } from '../lib/preview'
-import { buildDiagramsZip } from '../lib/diagramExport'
-import { saveBlob } from '../lib/diagrams'
-import { keys, useCode, useLibrary, useProjects } from '../api/hooks'
+import { keys, useLibrary, useProjects } from '../api/hooks'
 import { ProjectDialog } from './ProjectDialog'
 import { ImportDialog } from './ImportDialog'
 import { ChangesButton, UserMenu } from './UserMenu'
 import { useAccess } from '../lib/access'
-import { useQuery } from '@tanstack/react-query'
+import { type NavGroup, type SectionId, sectionOf, sections, visible } from '../lib/navigation'
 
+/**
+ * The frame of every page. The top bar has four areas, each a short menu: Design (projects), Discover (repositories),
+ * Shared Library (the library and the canonical definitions) and Insights; then changes, help and the account.
+ */
 export function AppShell() {
   const { projectId } = useParams()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const projects = useProjects()
   const library = useLibrary()
   const client = useQueryClient()
+  const access = useAccess()
   const [creating, setCreating] = useState(false)
   const [importing, setImporting] = useState(false)
-  const [menu, setMenu] = useState<HTMLElement | null>(null)
-  const [generateMenu, setGenerateMenu] = useState<HTMLElement | null>(null)
-  const code = useCode(projectId ?? '', !!projectId && !!generateMenu)
-  const [exporting, setExporting] = useState<string | null>(null)
-  const [exportError, setExportError] = useState<string | null>(null)
-  const access = useAccess()
-  // A working copy isn't in the project list: show it in the picker while it is open.
+  const [open, setOpen] = useState<{ id: SectionId; anchor: HTMLElement } | null>(null)
+  // A working copy isn't in the project list: show it in the Design menu while it is open.
   const current = useQuery({ queryKey: keys.project(projectId ?? ''), queryFn: () => api.project(projectId!), enabled: !!projectId })
   const workingCopy = current.data?.draft ? current.data : null
+  const libraryId = library.data?.projectId
+  const all = useMemo(() => sections(libraryId), [libraryId])
+  const active = sectionOf(pathname, libraryId)
 
-  const exportDiagrams = async () => {
-    setGenerateMenu(null)
-    if (!projectId) return
-    setExporting('Drawing diagrams…')
-    try {
-      const blob = await buildDiagramsZip(projectId, (done, total) => setExporting(`Drawing Mermaid diagrams: ${done} of ${total}`))
-      const name = projects.data?.find((p) => p.id === projectId)?.name ?? 'project'
-      saveBlob(blob, `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-diagrams.zip`)
-    } catch (e) {
-      setExportError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setExporting(null)
-    }
-  }
-  const codeErrors = code.data?.problems.filter((p) => p.severity === 'ERROR').length ?? 0
   const [previewOpen, setPreviewOpenState] = useState(() => localStorage.getItem('preview-open') !== 'false')
   const preview = useMemo(() => ({
     open: previewOpen,
-    setOpen: (open: boolean) => { setPreviewOpenState(open); localStorage.setItem('preview-open', String(open)) },
+    setOpen: (o: boolean) => { setPreviewOpenState(o); localStorage.setItem('preview-open', String(o)) },
   }), [previewOpen])
 
+  const go = (to: string) => { setOpen(null); navigate(to) }
   const addSample = async () => {
-    setMenu(null)
+    setOpen(null)
     const project = await api.createSampleProject()
     await client.invalidateQueries({ queryKey: keys.projects })
     navigate(`/projects/${project.id}`)
   }
 
+  const groupItems = (groups: NavGroup[]) => groups.map((g, i) => (
+    <Fragment key={g.group}>
+      {i > 0 && <Divider />}
+      <ListSubheader sx={{ lineHeight: '30px' }}>{g.group}</ListSubheader>
+      {g.items.map((item) => (
+        <MenuItem key={item.to} onClick={() => go(item.to)} selected={pathname === item.to} sx={{ pl: 3 }}>
+          <ListItemText primary={item.label} secondary={item.hint} slotProps={{ secondary: { sx: { fontSize: 12 } } }} />
+        </MenuItem>
+      ))}
+    </Fragment>
+  ))
+
+  const designItems = () => {
+    const list = projects.data ?? []
+    return [
+      <ListSubheader key="h" sx={{ lineHeight: '30px' }}>Projects</ListSubheader>,
+      ...(workingCopy ? [
+        <MenuItem key={workingCopy.id} onClick={() => go(`/projects/${workingCopy.id}`)} selected={projectId === workingCopy.id} sx={{ pl: 3 }}>
+          <ListItemIcon>{projectId === workingCopy.id && <CheckIcon fontSize="small" />}</ListItemIcon>
+          <ListItemText primary={`${workingCopy.name} (working copy)`} />
+        </MenuItem>,
+      ] : []),
+      ...list.map((p) => (
+        <MenuItem key={p.id} onClick={() => go(`/projects/${p.id}`)} selected={projectId === p.id} sx={{ pl: 3 }}>
+          <ListItemIcon>{projectId === p.id && <CheckIcon fontSize="small" />}</ListItemIcon>
+          <ListItemText primary={p.name} />
+        </MenuItem>
+      )),
+      ...(list.length === 0 ? [<MenuItem key="none" disabled sx={{ pl: 3 }}>No projects yet</MenuItem>] : []),
+      <Divider key="d1" />,
+      ...groupItems(visible(all[0], access.can)),
+      ...(access.can('PROJECT_CREATE') ? [
+        <Divider key="d2" />,
+        <ListSubheader key="n" sx={{ lineHeight: '30px' }}>
+          New project{access.needsApproval ? ' (goes live once a checker approves it)' : ''}
+        </ListSubheader>,
+        <MenuItem key="empty" onClick={() => { setOpen(null); setCreating(true) }} sx={{ pl: 3 }}>
+          <ListItemIcon><AddIcon fontSize="small" /></ListItemIcon>Empty project…
+        </MenuItem>,
+        <MenuItem key="sample" onClick={addSample} sx={{ pl: 3 }}>
+          <ListItemIcon /><ListItemText primary="Copy of the Order Service sample" />
+        </MenuItem>,
+        <MenuItem key="import" onClick={() => { setOpen(null); setImporting(true) }} sx={{ pl: 3 }}>
+          <ListItemIcon /><ListItemText primary="Import from files…" />
+        </MenuItem>,
+      ] : []),
+    ]
+  }
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
       <AppBar position="static" elevation={0}>
-        <Toolbar variant="dense" sx={{ gap: 2 }}>
-          <Tooltip title="Home: quick access to your project's capabilities, endpoints and inventories">
-            <Typography variant="h6" component="a" href="/" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/') }}
-              sx={{ fontSize: 17, fontWeight: 600, whiteSpace: 'nowrap', color: 'inherit', textDecoration: 'none', cursor: 'pointer' }}>
-              Spec Builder
-            </Typography>
-          </Tooltip>
-          {projects.data && projects.data.length > 0 && (
-            <TextField
-              select
-              fullWidth={false}
-              value={projects.data.some((p) => p.id === projectId) || workingCopy ? projectId : ''}
-              onChange={(e) => navigate(`/projects/${e.target.value}`)}
-              aria-label="Project"
-              sx={{ minWidth: 240, bgcolor: 'background.paper', borderRadius: 1 }}
-              slotProps={{ select: { displayEmpty: true } }}
-            >
-              <MenuItem value="" disabled>
-                Choose a project
-              </MenuItem>
-              {workingCopy && (
-                <MenuItem value={workingCopy.id}>{workingCopy.name} (working copy)</MenuItem>
-              )}
-              {projects.data.map((p) => (
-                <MenuItem key={p.id} value={p.id}>
-                  {p.name}
-                </MenuItem>
-              ))}
-            </TextField>
-          )}
+        <Toolbar variant="dense" sx={{ gap: 0.5 }}>
+          <Typography variant="h6" component="a" href="/" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/') }}
+            sx={{ fontSize: 17, fontWeight: 600, whiteSpace: 'nowrap', color: 'inherit', textDecoration: 'none', cursor: 'pointer', mr: 2 }}>
+            Spec Builder
+          </Typography>
+          <Box component="nav" aria-label="Main" sx={{ display: 'flex', gap: 0.5 }}>
+            {all.map((s) => {
+              const groups = visible(s, access.can)
+              if (s.id !== 'design' && groups.length === 0) return null
+              return (
+                <Tooltip key={s.id} title={s.hint} describeChild>
+                  <Button color="inherit" endIcon={<ArrowDropDownIcon />} aria-haspopup="menu" aria-expanded={open?.id === s.id}
+                    aria-current={active === s.id ? 'true' : undefined}
+                    onClick={(e) => setOpen({ id: s.id, anchor: e.currentTarget })}
+                    sx={{ textTransform: 'none', borderRadius: 1, borderBottom: 2, borderBottomLeftRadius: 0, borderBottomRightRadius: 0,
+                      borderColor: active === s.id ? 'secondary.main' : 'transparent', fontWeight: active === s.id ? 600 : 400 }}>
+                    {s.label}
+                  </Button>
+                </Tooltip>
+              )
+            })}
+          </Box>
           <Box sx={{ flex: 1 }} />
-          {projectId && (
-            <>
-              <ToggleButton value="preview" selected={previewOpen} onChange={() => preview.setOpen(!previewOpen)} size="small"
-                sx={{ color: 'inherit', borderColor: 'rgba(255,255,255,0.4)', textTransform: 'none', py: 0.25, '&.Mui-selected': { color: 'inherit', bgcolor: 'rgba(255,255,255,0.18)' } }}>
-                <VerticalSplitIcon fontSize="small" sx={{ mr: 0.75 }} />Preview
-              </ToggleButton>
-              <Button variant="contained" color="secondary" startIcon={<BoltIcon />} endIcon={<ArrowDropDownIcon />}
-                onClick={(e) => setGenerateMenu(e.currentTarget)}>
-                Generate
-              </Button>
-              <Menu anchorEl={generateMenu} open={!!generateMenu} onClose={() => setGenerateMenu(null)}>
-                <MenuItem component="a" href={downloads.specsZip(projectId)} download onClick={() => {
-                  setGenerateMenu(null)
-                  setTimeout(() => client.invalidateQueries({ queryKey: keys.snapshots(projectId, 'SPECS') }), 1500)
-                }}>
-                  <ListItemText primary="Spec" secondary="OpenAPI + AsyncAPI, YAML and JSON (.zip)" />
-                </MenuItem>
-                <MenuItem component="a" href={code.data?.ready ? downloads.codeZip(projectId) : undefined} download disabled={!code.data?.ready} onClick={() => {
-                  setGenerateMenu(null)
-                  setTimeout(() => client.invalidateQueries({ queryKey: keys.snapshots(projectId, 'CODE') }), 1500)
-                }}>
-                  <ListItemText primary="Code" secondary={!code.data ? 'Checking…' : code.data.ready
-                    ? 'Maven project: Spring Boot + Camel (.zip)'
-                    : `Fix ${codeErrors} problem${codeErrors === 1 ? '' : 's'} first (see Preview → Code)`} />
-                </MenuItem>
-                <MenuItem onClick={exportDiagrams} disabled={!!exporting}>
-                  <ListItemText primary="Diagrams" secondary="Mermaid and PlantUML: sources, SVG and PNG (.zip)" />
-                </MenuItem>
-                <MenuItem disabled><ListItemText primary="All" secondary="Everything in one zip (Phase 6)" /></MenuItem>
-              </Menu>
-            </>
-          )}
-          <Tooltip title="The shared library: the field inventory, object inventory and error codes every project can use">
-            <Button color="inherit" startIcon={<LocalLibraryOutlinedIcon />} disabled={!library.data} onClick={() => library.data && navigate(`/projects/${library.data.projectId}`)} sx={{ textTransform: 'none' }}>
-              Shared library
-            </Button>
-          </Tooltip>
-          <Tooltip title="The capability map: from an L1 capability down to fields (radial), and from a field up to L1 (where used)">
-            <Button color="inherit" startIcon={<HubOutlinedIcon />} onClick={() => navigate('/capability-map')} sx={{ textTransform: 'none' }}>
-              Capability map
-            </Button>
-          </Tooltip>
-          {access.can('INTEL_VIEW') && <Tooltip title="Repository intelligence: scan repositories for their objects and fields, and standardize them">
-            <Button color="inherit" startIcon={<SourceOutlinedIcon />} onClick={() => navigate('/intel')} sx={{ textTransform: 'none' }}>
-              Repositories
-            </Button>
-          </Tooltip>}
-          {access.can('REPORTS_VIEW') && <Tooltip title="Reports across your projects: projects, endpoints, objects, and fields with their linked objects">
-            <Button color="inherit" startIcon={<AssessmentOutlinedIcon />} onClick={() => navigate('/reports')} sx={{ textTransform: 'none' }}>
-              Reports
-            </Button>
-          </Tooltip>}
           <ChangesButton />
-          <Tooltip title="The user guide, in a new tab">
-            <Button color="inherit" startIcon={<MenuBookOutlinedIcon />} href="/guide" target="_blank" rel="noreferrer" sx={{ textTransform: 'none' }}>
-              User guide
-            </Button>
-          </Tooltip>
-          <FieldTipsToggle />
-          {access.can('PROJECT_CREATE') && <Tooltip title={access.needsApproval ? 'A new project goes live once a checker approves it' : ''}>
-            <Button color="inherit" startIcon={<AddIcon />} endIcon={<ArrowDropDownIcon />} onClick={(e) => setMenu(e.currentTarget)}>
-              New project
-            </Button>
-          </Tooltip>}
+          <HelpMenu />
           <UserMenu />
-          <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}>
-            <MenuItem onClick={() => { setMenu(null); setCreating(true) }}>Empty project…</MenuItem>
-            <MenuItem onClick={addSample}>Copy of the Order Service sample</MenuItem>
-            <MenuItem onClick={() => { setMenu(null); setImporting(true) }}>Import from files…</MenuItem>
-          </Menu>
         </Toolbar>
       </AppBar>
+      {all.map((s) => (
+        <Menu key={s.id} anchorEl={open?.id === s.id ? open.anchor : null} open={open?.id === s.id} onClose={() => setOpen(null)}
+          slotProps={{ paper: { sx: { minWidth: 280, maxHeight: '75vh' } }, list: { 'aria-label': s.label, dense: true } }}>
+          {s.id === 'design' ? designItems() : groupItems(visible(s, access.can))}
+        </Menu>
+      ))}
       <Box sx={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <PreviewContext.Provider value={preview}>
           <Outlet />
@@ -185,25 +151,34 @@ export function AppShell() {
           <DuplicateDialogHost />
         </PreviewContext.Provider>
       </Box>
-      <Snackbar open={!!exporting} message={exporting} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} />
-      <Snackbar open={!!exportError} autoHideDuration={8000} onClose={() => setExportError(null)}>
-        <Alert severity="error" onClose={() => setExportError(null)}>{exportError}</Alert>
-      </Snackbar>
       <ImportDialog open={importing} onClose={() => setImporting(false)} onImported={(id) => navigate(`/projects/${id}`)} />
       <ProjectDialog open={creating} onClose={() => setCreating(false)} onCreated={(p) => navigate(`/projects/${p.id}`)} />
     </Box>
   )
 }
 
-/** Turns the field tips (help shown when you hover over or tab into a field) on and off. */
-function FieldTipsToggle() {
+/** Help: the user guide, and the field tips (help shown when you hover over or tab into a field). */
+function HelpMenu() {
   const on = useFieldHelpOn()
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   return (
-    <Tooltip title={on ? 'Field tips are on: hover over any field to see what it is for. Click to turn them off.' : 'Field tips are off. Click to show what each field is for when you hover over it.'}>
-      <ToggleButton value="tips" selected={on} onChange={() => setFieldHelpOn(!on)} size="small" aria-label="Field tips"
-        sx={{ color: 'inherit', borderColor: 'rgba(255,255,255,0.4)', textTransform: 'none', py: 0.25, '&.Mui-selected': { color: 'inherit', bgcolor: 'rgba(255,255,255,0.18)' } }}>
-        <TipsAndUpdatesOutlinedIcon fontSize="small" sx={{ mr: 0.75 }} />Field tips
-      </ToggleButton>
-    </Tooltip>
+    <>
+      <Tooltip title="Help: the user guide and field tips">
+        <IconButton color="inherit" aria-label="Help" aria-haspopup="menu" onClick={(e) => setAnchor(e.currentTarget)}>
+          <HelpOutlineIcon />
+        </IconButton>
+      </Tooltip>
+      <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)} slotProps={{ list: { 'aria-label': 'Help' } }}>
+        <MenuItem component="a" href="/guide" target="_blank" rel="noreferrer" onClick={() => setAnchor(null)}>
+          <ListItemIcon><MenuBookOutlinedIcon fontSize="small" /></ListItemIcon>
+          <ListItemText primary="User guide" secondary="Opens in a new tab" />
+        </MenuItem>
+        <MenuItem onClick={() => setFieldHelpOn(!on)} role="menuitemcheckbox" aria-checked={on}>
+          <ListItemIcon><TipsAndUpdatesOutlinedIcon fontSize="small" /></ListItemIcon>
+          <ListItemText primary="Field tips" secondary={on ? 'On: hover over any field to see what it is for' : 'Off'} />
+          <Switch edge="end" size="small" checked={on} tabIndex={-1} slotProps={{ input: { 'aria-hidden': true } }} />
+        </MenuItem>
+      </Menu>
+    </>
   )
 }

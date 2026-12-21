@@ -632,6 +632,8 @@ export function MappingTable({ mappings, decide }: { mappings: MappingView[]; de
 
 export function RegistryDetailPage({ kind }: { kind: Kind }) {
   const { id = '' } = useParams()
+  // Lineage and impact show repository content.
+  const intel = useAccess().can('INTEL_VIEW')
   const location = useLocation()
   const notes = (location.state as { notes?: string[] } | null)?.notes ?? []
   const detail = useQuery({ queryKey: registryKeys.detail(kind, id), queryFn: () => registry.detail(kind, id) })
@@ -646,8 +648,8 @@ export function RegistryDetailPage({ kind }: { kind: Kind }) {
         subtitle={d ? `${kind === 'FIELD' ? 'Canonical field' : 'Canonical object'}${d.summary.domainName ? ` in ${d.summary.domainName}` : ''}` : undefined}
         actions={(
           <Stack direction="row" spacing={1}>
-            <Button component={RouterLink} to={lineageLink(kind === 'FIELD' ? 'CANONICAL_FIELD' : 'CANONICAL_OBJECT', id)}>Lineage</Button>
-            {d?.open && <Button component={RouterLink} to={`/intel/impact?kind=version&id=${d.open.id}`}>Impact of v{d.open.version}</Button>}
+            {intel && <Button component={RouterLink} to={lineageLink(kind === 'FIELD' ? 'CANONICAL_FIELD' : 'CANONICAL_OBJECT', id)}>Lineage</Button>}
+            {intel && d?.open && <Button component={RouterLink} to={`/intel/impact?kind=version&id=${d.open.id}`}>Impact of v{d.open.version}</Button>}
             <Button component={RouterLink} to={`/intel/registry/${kindPath(kind)}`}>All canonical {kind === 'FIELD' ? 'fields' : 'objects'}</Button>
           </Stack>
         )} />
@@ -784,7 +786,7 @@ function QueueItem({ v }: { v: VersionSummary }) {
             {v.kind === 'FIELD' ? 'field' : 'object'} v{v.version}{v.domainName ? ` · ${v.domainName}` : ''} · submitted by {v.submittedBy}, {when(v.submittedAt)}
             {v.proposedMappings ? ` · ${v.proposedMappings} mapping(s) approved with it` : ''}
           </Typography>
-          <Link component={RouterLink} to={`/intel/impact?kind=version&id=${v.id}`} variant="body2">Impact</Link>
+          {access.can('INTEL_VIEW') && <Link component={RouterLink} to={`/intel/impact?kind=version&id=${v.id}`} variant="body2">Impact</Link>}
         </Stack>
         {v.changeNote && <Typography variant="body2">“{v.changeNote}”</Typography>}
         <DiffLines id={v.id} />

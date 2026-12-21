@@ -10,7 +10,7 @@ code and architecture diagrams.
 - capability import from Excel (.xlsx), CSV/TSV and JSON into a saved draft, compared with the existing map
   (matches, possible duplicates, overlaps), editable, then applied (create, merge or skip per capability);
 - context help on every screen (a ? beside each title), field tips on hover, and the user guide inside the app
-  (**User guide** in the top bar; help panels link to its sections);
+  (**Help** → **User guide** in the top bar; help panels link to its sections);
 - the editor, with a field inventory of reusable fields you drag into objects, and an object inventory of reusable
   building blocks you drag into requests and responses;
 - generation of specs (OpenAPI 3.1 / AsyncAPI 3.0, validated), Java code (implementation classes and Camel
@@ -81,9 +81,18 @@ Lines look like `2026-12-15T10:00:00.000+08:00  INFO [maya|3f2a9c1b] dev.specbui
 in 35 ms`. Admins read, filter and download the log under **Administration → Logs**, and can switch `dev.specbuilder`
 to DEBUG there until the next restart (or set `logging.level.dev.specbuilder=DEBUG`).
 
+### Navigation
+
+The top bar has four areas, each a short menu (`frontend/src/lib/navigation.ts` defines them, and each area's side
+navigation): **Design** (projects, the canonical object selector, new projects), **Discover** (repositories, scans,
+discovered objects and fields, semantic analysis, the review workbench), **Shared Library** (the library's
+inventories and error codes, and the canonical fields, objects, domains, versions and approval queue) and **Insights**
+(dashboard, capability map, reports, lineage, impact). **Changes**, **Help** (user guide, field tips) and the account
+(administration) sit on the right. A project's **Preview** and **Generate** are under its name, in its left menu.
+
 ### Repository intelligence
 
-**Repositories** (top bar) registers Git repositories and server folders, scans them in the background (a
+**Discover** (top bar) registers Git repositories and server folders, scans them in the background (a
 low-priority thread pool, `specforge.intel.scan-threads`), and keeps the discovered objects, fields and
 relationships, with every change scan by scan. Scanners are pluggable (`dev.specbuilder.intel.scan.RepositoryScanner`:
 `supports`, `discover`, `extractObjects`, `extractFields`, `extractRelationships`). Java (JavaParser: source is
@@ -108,7 +117,12 @@ immutable. `field_mappings` and `object_mappings` tie discovered definitions to 
 
 Projects use approved canonical objects through `/api/projects/{id}/canonical-objects`. They are copied in as
 ordinary payloads (so specs and code are standalone), tracked in `spec_object_references`, carried in project exports
-(`canonical`), and subject to the usual four-eyes guard. See the user guide, section 23.
+(`canonical`), and subject to the usual four-eyes guard. Approved canonical fields go into a project's field inventory
+through `/api/projects/{id}/canonical-fields` (`POST` to copy, `/{entry}/update` to move to a newer approved version,
+`DELETE /{entry}` to unlink; needs **FIELD_INVENTORY_EDIT**). The link is kept on the entry (`field_definition.canonical_*`,
+migration V25) with a hash of what was copied, so a change made in the project shows; exports carry it as
+`canonicalFields`. A project field of the same name that isn't a copy is never taken for the canonical one. See the
+user guide, section 23.
 
 Lineage, impact analysis and the dashboard (`dev.specbuilder.intel.lineage`) are read-only and add no tables. Lineage
 follows only stored links (scan records, mappings, version membership, `spec_object_references`, endpoint payloads)
@@ -216,8 +230,8 @@ can also refer to an endpoint parameter, e.g. `orderId` on `GET /orders/{orderId
   inventory** and **Field inventory**, with the project's counts; it opens on the last project used.
 - **Endpoints** page (`/projects/{id}/endpoints`): every endpoint in one sortable, searchable table, with CSV
   download and **New endpoint**.
-- **Shared library** (top bar): one field inventory, object inventory and set of error codes for all
-  projects. It is a hidden project (`is_library`), so the usual pages, checks and APIs work on it; it is left
+- **Shared Library** (top bar): one field inventory, object inventory and set of error codes for all
+  projects, listed beside every canonical field and object from the registry (read from it, never copied). It is a hidden project (`is_library`), so the usual pages, checks and APIs work on it; it is left
   out of project lists, reports and the capability map, and can't be renamed or deleted. Projects copy items
   in (**Add from library…**: an object brings the objects it holds and its error codes; same name and content
   is reused, a different one with that name gets a numbered name) and add their own (**Add to library**).
@@ -232,7 +246,7 @@ can also refer to an endpoint parameter, e.g. `orderId` on `GET /orders/{orderId
   (async), and payloads split into inventory objects and structures. Each item's ⋮ menu has Duplicate and Delete.
 - **Left menu:** **Overview & settings**, **Field inventory**, **Object inventory**, **Error codes**, **API spec** (OpenAPI/AsyncAPI with
   validation), **Generated code** and **Diagrams** each open a full page; below them are the endpoints and payloads. The **Preview** button
-  in the top bar shows the same outputs beside the editor.
+  under the project's name shows the same outputs beside the editor.
 - **Endpoint editor:** five tabs.
   - **Definition:** name, summary, description, tags, kind (REST or async, switchable; the body becomes the
     message and back), method + path or channel. Path parameters follow `{name}`s in the path when you
@@ -255,7 +269,7 @@ can also refer to an endpoint parameter, e.g. `orderId` on `GET /orders/{orderId
   mapped yet. An endpoint's Definition tab has a **Linked capabilities** picker too.
 - **Context help:** a **?** beside each screen's title (hover for a summary, click for a panel: what the
   screen is, what you can do, tips) and **field tips**: hovering over or tabbing into any field shows what it
-  is for. The texts live in `frontend/src/lib/help/`; **Field tips** in the top bar turns them off.
+  is for. The texts live in `frontend/src/lib/help/`; **Help** → **Field tips** in the top bar turns them off.
 - **Field inventory:** a page listing the reusable fields with their type and constraints, error codes and
   the payload fields that share the name, with search, New field, Edit, Duplicate and Delete. Deleting an
   entry leaves the payload fields copied from it alone.
@@ -284,7 +298,7 @@ can also refer to an endpoint parameter, e.g. `orderId` on `GET /orders/{orderId
 
 ## Spec generation
 
-**Spec preview** (top bar) opens a panel on the right with the generated **OpenAPI 3.1** and **AsyncAPI 3.0**
+**Preview** (under the project's name) opens a panel on the right with the generated **OpenAPI 3.1** and **AsyncAPI 3.0**
 documents, as YAML or JSON. It reflects the saved project, refreshes after every save, and scrolls to the
 endpoint you're editing. Drag its left edge to resize it. **Generate → Spec** downloads everything as a zip.
 
@@ -524,7 +538,7 @@ API: `GET /api/projects/{id}/export`, `POST /api/projects/import[?name=…]`,
 
 ## Reports
 
-**Reports** (top bar) has four reports, each over every project or one (`?projectId=`):
+**Insights** → **Reports** (top bar) has four reports, each over every project or one (`?projectId=`):
 
 | Report | API | Holds |
 |---|---|---|
@@ -537,7 +551,7 @@ Rows are sorted by project, then name. In the app, each table sorts, filters and
 
 ## Capability map
 
-**Capability map** (top bar) walks one project's map, in two tabs. `GET /api/reports/map?projectId=` returns
+**Insights** → **Capability map** (top bar) walks one project's map, in two tabs. `GET /api/reports/map?projectId=` returns
 the capabilities in tree order (each with the endpoints linked to it), the endpoints (the payloads each uses,
 and how, and its rules with the payloads they refer to) and the payloads with their fields.
 

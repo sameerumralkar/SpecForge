@@ -78,7 +78,7 @@ describe('Semantic analysis and review', () => {
     expect(screen.getByText(/71 fields compared/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Run analysis' }))
     expect(run).toHaveBeenCalled()
-    expect(screen.getByRole('navigation', { name: 'Repository intelligence' })).toHaveTextContent('Review workbench')
+    expect(screen.getByRole('navigation', { name: 'Discover' })).toHaveTextContent('Review workbench')
   })
 
   it('shows the evidence for a candidate, flags changed evidence, and records a rejection with a comment', async () => {
