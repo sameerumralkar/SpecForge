@@ -5,6 +5,9 @@ import dev.specbuilder.security.Feature;
 import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -30,6 +33,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.datasource.url=${SPECFORGE_TEST_DB_URL:jdbc:h2:mem:specforge-intel-test;DB_CLOSE_DELAY=-1}"
 })
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class RepositoryScanApiTest {
 
     static final JsonMapper JSON = JsonMapper.builder().build();
@@ -227,7 +231,7 @@ class RepositoryScanApiTest {
     }
 
     @Test
-    void scansAGitRepositoryByUrlAndBranch() throws Exception {
+    void scansAGitRepositoryByUrlAndBranch(CapturedOutput output) throws Exception {
         Path origin = Files.createTempDirectory("intel-origin");
         copyTree(EXAMPLES.resolve("crm-schemas"), origin);
         String first;
@@ -257,6 +261,21 @@ class RepositoryScanApiTest {
         JsonNode r = call("GET", "/api/intel/repositories/" + repo, null, 200);
         assertThat(r.get("lastCommitId").asString()).isEqualTo(second);
         assertThat(r.get("scanStatus").asString()).isEqualTo("SUCCEEDED");
+    }
+
+    @Test
+    void logsEachStageOfAGitScanAndExplainsAFailure(CapturedOutput output) throws Exception {
+        // The successful scan above, as the log tells it: settings, Git's steps, files, and the outcome.
+        scansAGitRepositoryByUrlAndBranch(output);
+        assertThat(output.getOut()).contains("Git: file:", "credentials: none (a public repository)", "Git clone: Receiving objects", "Git: cloned main at ",
+                "Git: fetching main into the existing clone", "files to read, listed in", "linked names to objects", "objects and", "SUCCEEDED".toLowerCase());
+
+        // A host that doesn't resolve: the log and the scan both say so, with what usually causes it.
+        String repo = register("unreachable", "GIT", "https://specforge-test.invalid/acme/customer.git");
+        JsonNode failed = scan(repo, "FULL");
+        assertThat(failed.get("status").asString()).isEqualTo("FAILED");
+        assertThat(failed.toString()).contains("Likely cause", "doesn't resolve");
+        assertThat(output.getOut()).contains("Git network: proxy", "specforge-test.invalid does not resolve", "Git: clone of https://specforge-test.invalid/acme/customer.git failed after");
     }
 
     @Test

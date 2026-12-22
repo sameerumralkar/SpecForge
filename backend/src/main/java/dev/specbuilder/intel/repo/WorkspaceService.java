@@ -118,7 +118,11 @@ public class WorkspaceService {
             case LOCAL -> local(repo);
             case GIT -> git(repo, token);
             case UPLOAD -> {
-                if (!uploads.has(repo.getId())) throw new WorkspaceException("Nothing has been uploaded yet: upload the folder or .zip first.", null);
+                if (!uploads.has(repo.getId())) {
+                    log.warn("Upload: nothing has been uploaded for this repository yet");
+                    throw new WorkspaceException("Nothing has been uploaded yet: upload the folder or .zip first.", null);
+                }
+                log.info("Upload: reading the uploaded files in {}", uploads.folder(repo.getId()));
                 yield new Workspace(uploads.folder(repo.getId()), null, null);
             }
         };
@@ -126,7 +130,11 @@ public class WorkspaceService {
 
     private Workspace local(CodeRepository repo) throws WorkspaceException {
         String problem = localFolderProblem(repo.getLocation());
-        if (problem != null) throw new WorkspaceException("The folder " + problem + ".", null);
+        if (problem != null) {
+            log.warn("Folder {} can't be scanned: {} (allowed folders: {})", repo.getLocation(), problem,
+                    properties.getLocalRoots() == null || properties.getLocalRoots().isEmpty() ? "none set" : properties.getLocalRoots());
+            throw new WorkspaceException("The folder " + problem + ".", null);
+        }
         Path root = Path.of(repo.getLocation()).toAbsolutePath().normalize();
         String commit = null;
         String branch = null;
@@ -139,48 +147,102 @@ public class WorkspaceService {
                 log.debug("{} is not a readable Git checkout: {}", root, e.toString());
             }
         }
+        log.info("Folder {}: {}", root, commit == null ? "not a Git checkout" : "Git checkout on " + branch + " at " + shortId(commit));
         return new Workspace(root, commit, branch);
     }
 
     private Workspace git(CodeRepository repo, String token) throws WorkspaceException {
+        String url = GitDiagnostics.redact(repo.getLocation());
         String problem = gitUrlProblem(repo.getLocation());
-        if (problem != null) throw new WorkspaceException("The URL " + problem + ".", null);
+        if (problem != null) {
+            log.warn("Git: the URL {} can't be used: {}", url, problem);
+            throw new WorkspaceException("The URL " + problem + ".", null);
+        }
         Path dir = Path.of(properties.getWorkspace()).toAbsolutePath().normalize().resolve(repo.getId().toString());
         CredentialsProvider credentials = credentials(repo, token);
         String wanted = blankToNull(repo.getBranch());
+        log.info("Git: {} branch {}, credentials: {}, timeout {} s, workspace {}", url, wanted == null ? "(the default)" : wanted,
+                describeCredentials(repo, token), properties.getGitTimeoutSeconds(), dir);
+        GitDiagnostics.logNetwork(repo.getLocation());
+        long t = System.nanoTime();
+        String step = "clone";
         try {
             if (Files.isDirectory(dir.resolve(".git"))) {
                 try (Git git = Git.open(dir.toFile())) {
                     String current = git.getRepository().getBranch();
                     if (wanted == null || wanted.equals(current)) {
                         String branch = wanted == null ? current : wanted;
+                        step = "fetch";
+                        log.info("Git: fetching {} into the existing clone (at {})", branch, shortId(head(git)));
                         git.fetch().setRemote("origin").setCredentialsProvider(credentials).setTimeout(properties.getGitTimeoutSeconds())
+                                .setProgressMonitor(new GitDiagnostics.LoggingProgress("fetch"))
                                 .setRefSpecs(new RefSpec("+refs/heads/" + branch + ":refs/remotes/origin/" + branch)).setDepth(1).call();
                         git.reset().setMode(ResetCommand.ResetType.HARD).setRef("refs/remotes/origin/" + branch).call();
                         git.clean().setCleanDirectories(true).setForce(true).call();
-                        return new Workspace(dir, head(git), branch);
+                        String commit = head(git);
+                        log.info("Git: fetched {} at {} in {} ms", branch, shortId(commit), GitDiagnostics.ms(t));
+                        return new Workspace(dir, commit, branch);
                     }
+                    log.info("Git: the existing clone is on {}, not {}: cloning again", current, wanted);
                 }
                 delete(dir); // another branch: start again
             }
             Files.createDirectories(dir.getParent());
+            log.info("Git: cloning (shallow, one branch)");
             var clone = Git.cloneRepository().setURI(repo.getLocation().trim()).setDirectory(dir.toFile()).setDepth(1)
-                    .setCredentialsProvider(credentials).setTimeout(properties.getGitTimeoutSeconds()).setCloneAllBranches(false);
+                    .setCredentialsProvider(credentials).setTimeout(properties.getGitTimeoutSeconds()).setCloneAllBranches(false)
+                    .setProgressMonitor(new GitDiagnostics.LoggingProgress("clone"));
             if (wanted != null) clone.setBranch(wanted).setBranchesToClone(List.of("refs/heads/" + wanted));
             try (Git git = clone.call()) {
-                return new Workspace(dir, head(git), git.getRepository().getBranch());
+                String commit = head(git);
+                String branch = git.getRepository().getBranch();
+                log.info("Git: cloned {} at {} in {} ms", branch, shortId(commit), GitDiagnostics.ms(t));
+                return new Workspace(dir, commit, branch);
             }
         } catch (TransportException e) {
             delete(dir);
+            String hint = GitDiagnostics.hint(e);
+            log.warn("Git: {} of {} failed after {} ms: {}{}", step, url, GitDiagnostics.ms(t), GitDiagnostics.causes(e),
+                    hint == null ? "" : ". Likely cause: " + hint);
+            log.debug("Git: {} failure in full", step, e);
             String m = String.valueOf(e.getMessage());
             if (m.contains("not authorized") || m.contains("Authentication") || m.contains("401") || m.contains("403")) {
-                throw new WorkspaceException("Git refused access: give a token with read access with the scan, or name a server secret.", e);
+                throw new WorkspaceException("Git refused access: give a token with read access with the scan, or name a server secret."
+                        + (hint == null ? "" : " Likely cause: " + hint + "."), e);
             }
-            throw new WorkspaceException("Git could not be reached or refused: " + m, e);
+            throw new WorkspaceException("Git could not be reached or refused: " + rootMessage(e) + (hint == null ? "" : ". Likely cause: " + hint + "."), e);
         } catch (GitAPIException | IOException | RuntimeException e) {
             delete(dir);
-            throw new WorkspaceException("The repository could not be cloned or updated: " + e.getMessage(), e);
+            String hint = GitDiagnostics.hint(e);
+            log.warn("Git: {} of {} failed after {} ms: {}{}", step, url, GitDiagnostics.ms(t), GitDiagnostics.causes(e),
+                    hint == null ? "" : ". Likely cause: " + hint, e);
+            throw new WorkspaceException("The repository could not be cloned or updated: " + rootMessage(e)
+                    + (hint == null ? "" : ". Likely cause: " + hint + "."), e);
         }
+    }
+
+    /** Which credentials a clone uses, never their value. */
+    private String describeCredentials(CodeRepository repo, String token) {
+        if (token != null && !token.isBlank()) return "a token given with this scan (user name x-token-auth)";
+        if (repo.getCredentialRef() != null) {
+            IntelProperties.GitCredential c = properties.getGitCredentials().get(repo.getCredentialRef());
+            return "server secret '" + repo.getCredentialRef() + "'" + (c == null ? " (not set)" : " (user name " + c.getUsername() + ")");
+        }
+        return "none (a public repository)";
+    }
+
+    /** The message of the cause that says what actually went wrong, with the outer one when it adds something. */
+    private static String rootMessage(Throwable e) {
+        Throwable root = e;
+        while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+        String outer = String.valueOf(e.getMessage());
+        if (root == e) return outer;
+        if (root.getMessage() == null || outer.contains(root.getMessage())) return outer + " (" + root.getClass().getSimpleName() + ")";
+        return outer + " (" + root.getClass().getSimpleName() + ": " + root.getMessage() + ")";
+    }
+
+    private static String shortId(String commit) {
+        return commit == null ? "no commit" : commit.substring(0, Math.min(12, commit.length()));
     }
 
     private CredentialsProvider credentials(CodeRepository repo, String token) throws WorkspaceException {

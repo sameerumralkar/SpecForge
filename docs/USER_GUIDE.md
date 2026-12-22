@@ -1146,6 +1146,27 @@ run: files are only read.
 **Scan history** lists every scan. Open one to see the files read, unchanged, unsupported and failed, the objects
 and fields added, changed and removed, and every change it found.
 
+**When a scan fails.** A scan that can't fetch the repository says why, and, when it recognizes the error, what
+usually causes it: for example, a certificate Java doesn't trust (a company certificate authority), a host name
+that doesn't resolve, a proxy in the way, refused credentials, or a branch that doesn't exist. To see every step:
+
+1. Open **Administration → Logs**, and type the start of the scan's id (as in Scan history) in **Containing**, or
+   filter on its **Request**: a scan's entries are marked `scan-` and the first eight characters of its id.
+2. The log shows, in order:
+   - what the scan reads: the repository (without any user name or password), branch, include and exclude paths;
+   - for Git: the credentials it uses (which kind, never the token), the timeout, the proxy and certificate settings
+     Java will use, whether the host name resolves, each Git step (receiving objects, checking out), and the commit;
+   - how many files it will read, a progress line every 15 seconds, any file it can't read, and any file that took
+     more than 2 seconds;
+   - how it ended: files, technologies, objects and fields found, and how long it took.
+3. If a Git step fails, the log lists every cause, innermost last, and a **Likely cause**.
+4. **Detailed logging** adds a line for every file (what read it, and how many objects and fields it found), the
+   files left out and why, and Git's quicker steps.
+
+SpecForge fetches Git repositories itself, inside Java, so it doesn't use `git config` or the computer's proxy
+settings. Behind a proxy, start it with `-Dhttps.proxyHost=<host> -Dhttps.proxyPort=<port>`; for a company
+certificate authority, with `-Djavax.net.ssl.trustStore=<file> -Djavax.net.ssl.trustStorePassword=<password>`.
+
 ### What SpecForge reads
 
 | Technology | Read | What |

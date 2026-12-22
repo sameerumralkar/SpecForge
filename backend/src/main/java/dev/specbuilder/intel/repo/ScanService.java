@@ -39,6 +39,10 @@ public class ScanService {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final List<CodeRepository.Status> ACTIVE = List.of(CodeRepository.Status.QUEUED, CodeRepository.Status.RUNNING);
     private static final int PROGRESS_EVERY = 25;
+    /** How often the log says how far a scan has got. */
+    private static final long LOG_PROGRESS_NANOS = 15_000_000_000L;
+    /** A file that takes longer than this to read is named in the log. */
+    private static final long SLOW_FILE_MS = 2_000;
 
     private final CodeRepositories repositories;
     private final RepositoryScans scans;
@@ -144,13 +148,20 @@ public class ScanService {
             s.setProgressMessage(repo.getType() == CodeRepository.Type.GIT ? "Fetching the repository" : "Reading the folder");
         });
         recorder.updateRepository(repo.getId(), r -> r.setScanStatus(CodeRepository.Status.RUNNING));
-        log.info("Scan of '{}' started: {} {}", repo.getName(), scan.getType(), repo.getLocation());
+        log.info("Scan {} of '{}' started: {} scan of a {} repository at {}{}{}{}", scanId, repo.getName(), scan.getType(), repo.getType(),
+                repo.getType() == CodeRepository.Type.GIT ? GitDiagnostics.redact(repo.getLocation()) : repo.getLocation(),
+                repo.getBranch() == null ? "" : ", branch " + repo.getBranch(),
+                repo.getIncludePaths() == null ? "" : ", only " + repo.getIncludePaths().replace('\n', ' '),
+                repo.getExcludePaths() == null ? "" : ", leaving out " + repo.getExcludePaths().replace('\n', ' '));
         Tally tally = new Tally();
         CodeRepository.Status outcome;
         String message;
         WorkspaceService.Workspace ws = null;
         try {
+            long t = System.nanoTime();
             ws = workspaces.prepare(repo, token);
+            log.info("Scan {}: files ready at {} in {} ms (commit {}, branch {})", scanId, ws.root(), GitDiagnostics.ms(t),
+                    ws.commitId() == null ? "-" : ws.commitId(), ws.branch() == null ? "-" : ws.branch());
             WorkspaceService.Workspace w = ws;
             recorder.update(scanId, s -> {
                 s.setCommitId(w.commitId());
@@ -161,7 +172,9 @@ public class ScanService {
                 outcome = CodeRepository.Status.CANCELLED;
                 message = "Cancelled after " + tally.scanned + " of " + tally.files + " files; nothing after that was changed.";
             } else {
+                long linking = System.nanoTime();
                 resolver.resolve(repo.getId());
+                log.info("Scan {}: linked names to objects in {} ms", scanId, GitDiagnostics.ms(linking));
                 outcome = tally.failed > 0 ? CodeRepository.Status.PARTIAL : CodeRepository.Status.SUCCEEDED;
                 message = String.format("%d files: %d read, %d unchanged, %d unsupported, %d with nothing to extract, %d failed", tally.files,
                         tally.scanned, tally.unchanged, tally.unsupported, tally.detected, tally.failed);
@@ -170,12 +183,12 @@ public class ScanService {
             outcome = CodeRepository.Status.FAILED;
             message = e.getMessage();
             tally.errors.add(Map.of("path", repo.getLocation(), "message", e.getMessage()));
-            log.warn("Scan of '{}' could not start: {}", repo.getName(), e.getMessage());
+            log.warn("Scan {} of '{}' could not start: {}", scanId, repo.getName(), e.getMessage());
         } catch (RuntimeException | IOException e) {
             outcome = CodeRepository.Status.FAILED;
             message = "The scan stopped: " + e.getMessage();
             tally.errors.add(Map.of("path", "", "message", String.valueOf(e)));
-            log.error("Scan of '{}' failed", repo.getName(), e);
+            log.error("Scan {} of '{}' failed after {} of {} files: {}", scanId, repo.getName(), tally.scanned, tally.files, GitDiagnostics.causes(e), e);
         }
         CodeRepository.Status status = outcome;
         String commit = ws == null ? null : ws.commitId();
@@ -207,7 +220,13 @@ public class ScanService {
                 r.setDetectedTechnologies(JSON.writeValueAsString(techs));
             }
         });
-        log.info("Scan of '{}' {} in {} ms: {}", repo.getName(), status.name().toLowerCase(Locale.ROOT), (System.nanoTime() - started) / 1_000_000, message);
+        log.info("Scan {} of '{}' {} in {} ms: {}", scanId, repo.getName(), status.name().toLowerCase(Locale.ROOT), (System.nanoTime() - started) / 1_000_000, message);
+        if (status == CodeRepository.Status.SUCCEEDED || status == CodeRepository.Status.PARTIAL) {
+            InventoryReconciler.Counts k = tally.counts;
+            log.info("Scan {}: technologies {}; {} objects and {} fields found (objects +{} ~{} -{}, fields +{} ~{} -{}); {} too large to read{}",
+                    scanId, tally.technologies, k.objects, k.fields, k.objectsAdded, k.objectsChanged, k.objectsRemoved, k.fieldsAdded,
+                    k.fieldsChanged, k.fieldsRemoved, tally.tooLarge, tally.unsupportedFiles.isEmpty() ? "" : "; no extractor for " + tally.unsupportedFiles);
+        }
         InventoryReconciler.Counts c = tally.counts;
         boolean changed = c.objectsAdded + c.objectsChanged + c.objectsRemoved + c.fieldsAdded + c.fieldsChanged + c.fieldsRemoved > 0;
         if (analysis != null && changed && (status == CodeRepository.Status.SUCCEEDED || status == CodeRepository.Status.PARTIAL)) {
@@ -217,17 +236,37 @@ public class ScanService {
 
     /** Reads the files; false when cancelled. */
     private boolean scanFiles(CodeRepository repo, RepositoryScan scan, WorkspaceService.Workspace ws, Tally tally) throws IOException {
+        long listed = System.nanoTime();
         List<Path> files = list(ws.root(), repo);
         tally.files = files.size();
+        log.info("Scan {}: {} files to read, listed in {} ms (folders always left out: {})", scan.getId(), files.size(),
+                GitDiagnostics.ms(listed), properties.getDefaultExcludes());
+        if (files.size() >= properties.getMaxFiles()) {
+            log.warn("Scan {}: stopped listing at {} files (specforge.intel.max-files); files after that are not read. "
+                    + "Narrow the repository with include paths, or raise the limit", scan.getId(), properties.getMaxFiles());
+        }
+        if (files.isEmpty()) {
+            log.warn("Scan {}: no files to read in {}. Check the include and exclude paths, and that the folder or branch holds the code",
+                    scan.getId(), ws.root());
+        }
         Map<String, SourceArtifact> existing = new HashMap<>();
         for (SourceArtifact a : artifacts.findByRepositoryId(repo.getId())) existing.put(a.getPath(), a);
         InventoryReconciler.Context ctx = new InventoryReconciler.Context(repo.getId(), scan.getId(), ws.commitId(), repo.getBusinessDomain());
         Set<String> seen = new HashSet<>();
         List<UUID> unchanged = new ArrayList<>();
         int done = 0;
+        long lastLog = System.nanoTime();
         for (Path file : files) {
+            if (System.nanoTime() - lastLog > LOG_PROGRESS_NANOS) {
+                lastLog = System.nanoTime();
+                log.info("Scan {}: {} of {} files ({} read, {} unchanged, {} failed)", scan.getId(), done, tally.files, tally.scanned,
+                        tally.unchanged, tally.failed);
+            }
             if (done % PROGRESS_EVERY == 0) {
-                if (recorder.cancelRequested(scan.getId())) return false;
+                if (recorder.cancelRequested(scan.getId())) {
+                    log.info("Scan {}: cancelled after {} of {} files", scan.getId(), done, tally.files);
+                    return false;
+                }
                 int d = done;
                 recorder.update(scan.getId(), s -> {
                     s.setFilesTotal(tally.files);
@@ -241,15 +280,20 @@ public class ScanService {
             try {
                 if (Files.size(file) > properties.getMaxFileBytes()) {
                     tally.tooLarge++;
+                    log.debug("Scan {}: {} is larger than {} bytes: not read", scan.getId(), rel, properties.getMaxFileBytes());
                     continue;
                 }
                 bytes = Files.readAllBytes(file);
             } catch (IOException e) {
+                log.warn("Scan {}: {} can't be read: {}", scan.getId(), rel, e.toString());
                 tally.failed++;
                 tally.errors.add(Map.of("path", rel, "message", "can't be read: " + e.getMessage()));
                 continue;
             }
-            if (binary(bytes)) continue;
+            if (binary(bytes)) {
+                log.debug("Scan {}: {} is binary: skipped", scan.getId(), rel);
+                continue;
+            }
             String content = new String(bytes, StandardCharsets.UTF_8);
             Set<Technology> techs = TechnologyDetector.detect(rel, content.substring(0, Math.min(8192, content.length())));
             if (techs.isEmpty()) continue; // a README, an image list, …: nothing to detect
@@ -262,18 +306,29 @@ public class ScanService {
             if (scan.getType() == RepositoryScan.Type.INCREMENTAL && same) {
                 tally.unchanged++;
                 unchanged.add(previous.getId());
+                log.debug("Scan {}: {} unchanged", scan.getId(), rel);
                 continue;
             }
+            long t = System.nanoTime();
             readFile(repo, scan, ws, ctx, new SourceFile(rel, content, techs), hash, bytes.length, tally);
+            long took = GitDiagnostics.ms(t);
+            if (took > SLOW_FILE_MS) log.info("Scan {}: {} took {} ms ({} bytes)", scan.getId(), rel, took, bytes.length);
         }
-        if (recorder.cancelRequested(scan.getId())) return false;
+        if (recorder.cancelRequested(scan.getId())) {
+            log.info("Scan {}: cancelled after reading all {} files", scan.getId(), tally.files);
+            return false;
+        }
         recorder.touchArtifacts(unchanged, scan.getId());
+        int gone = 0;
         // Files gone since the last scan (deleted, moved, or now excluded): their objects are removed.
         for (SourceArtifact a : existing.values()) {
             if (seen.contains(a.getPath()) || a.getRemovedInScanId() != null) continue;
             tally.counts.add(reconciler.reconcile(ctx, a.getId(), a.getPath(), List.of(), List.of()));
             recorder.saveArtifact(repo.getId(), a.getPath(), scan.getId(), x -> x.setRemovedInScanId(scan.getId()));
+            gone++;
+            log.debug("Scan {}: {} is gone since the last scan: its objects are removed", scan.getId(), a.getPath());
         }
+        if (gone > 0) log.info("Scan {}: {} files gone since the last scan", scan.getId(), gone);
         if (tally.tooLarge > 0) {
             tally.unsupportedConstructs.merge("file larger than " + properties.getMaxFileBytes() / 1024 + " KB (not read)", tally.tooLarge, Integer::sum);
         }
@@ -290,6 +345,7 @@ public class ScanService {
             if (missing.isEmpty()) tally.detected++;
             else tally.unsupported++;
             missing.forEach(t -> tally.unsupportedFiles.merge(t, 1, Integer::sum));
+            log.debug("Scan {}: {} ({}): {}", scan.getId(), file.path(), techText, missing.isEmpty() ? "nothing to extract" : "no extractor for " + missing);
             SourceArtifact a = recorder.saveArtifact(repo.getId(), file.path(), scan.getId(), x -> {
                 x.setTechnologies(techText);
                 x.setExtractor(null);
@@ -327,6 +383,7 @@ public class ScanService {
                 notes.addAll(d.unsupported());
             } catch (RepositoryScanner.ScanException e) {
                 failure = scanner.id() + ": " + e.getMessage();
+                log.warn("Scan {}: {} couldn't read {}: {}", scan.getId(), scanner.id(), file.path(), e.getMessage());
             } catch (RuntimeException e) {
                 failure = scanner.id() + " failed: " + e;
                 log.warn("Scanner {} failed on {}", scanner.id(), file.path(), e);
@@ -355,6 +412,11 @@ public class ScanService {
             return;
         }
         tally.scanned++;
+        if (log.isDebugEnabled()) {
+            log.debug("Scan {}: {} ({}, read by {}): {} objects, {} fields, {} relationships{}", scan.getId(), file.path(), techText, ids,
+                    objects.size(), objects.stream().mapToInt(o -> o.fields().size()).sum(), rels.size(),
+                    notes.isEmpty() ? "" : ", " + notes.size() + " constructs not extracted");
+        }
         SourceArtifact a = recorder.saveArtifact(repo.getId(), file.path(), scan.getId(), x -> {
             x.setTechnologies(techText);
             x.setExtractor(String.join(",", ids));
