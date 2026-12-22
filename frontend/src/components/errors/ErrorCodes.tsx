@@ -1,3 +1,4 @@
+import { TranslationsEditor } from '../languages/TranslationsEditor'
 import { saveChecked } from '../../lib/duplicates'
 import { useState } from 'react'
 import { useParams } from 'react-router'
@@ -64,7 +65,8 @@ function ErrorCodeForm({ projectId, editing, onClose, onSaved }: {
   const client = useQueryClient()
   const categories = useCategories()
   const [draft, setDraft] = useState<ErrorCodeRequest>(() => editing
-    ? { code: editing.code, message: editing.message, httpStatus: editing.httpStatus ?? null, category: editing.category, description: editing.description ?? '' }
+    ? { code: editing.code, message: editing.message, httpStatus: editing.httpStatus ?? null, category: editing.category, description: editing.description ?? '',
+      translations: editing.translations ?? {} }
     : emptyRequest())
   const [error, setError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
@@ -113,6 +115,9 @@ function ErrorCodeForm({ projectId, editing, onClose, onSaved }: {
           <TextField label="Description (optional)" multiline minRows={2} value={draft.description ?? ''}
             onChange={(e) => setDraft({ ...draft, description: e.target.value })}
             error={!!err('description')} helperText={err('description') ?? 'When it happens and what the caller can do'} />
+          <TranslationsEditor title="In other languages" value={draft.translations} onChange={(translations) => setDraft({ ...draft, translations })}
+            properties={[{ key: 'message', label: 'Message', english: draft.message }, { key: 'description', label: 'Description', multiline: true }]} />
+          {err('translations') && <Typography variant="caption" color="error">{err('translations')}</Typography>}
         </Stack>
       </DialogContent>
       <DialogActions>

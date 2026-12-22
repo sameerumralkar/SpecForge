@@ -66,6 +66,10 @@ export interface Field {
   errorCodeIds?: string[]
   /** The error code of each basic validation rule the field has, wherever it is used. Left out: kept as they are. */
   constraintErrorCodeIds?: Partial<Record<FieldConstraint, string>>
+  /** A display name (English) beside the technical name. Left out: kept; empty: cleared. */
+  label?: string | null
+  /** The label and description in other languages: { th: { label: '…', description: '…' } }. Left out: kept. */
+  translations?: Record<string, Record<string, string>> | null
 }
 
 /** A field's basic validation rules, each of which can have its own error code. */
@@ -236,6 +240,8 @@ export interface ErrorCodeRequest {
   httpStatus?: number | null
   category: ErrorCategory
   description?: string | null
+  /** The message and description in other languages: { th: { message: '…', description: '…' } }. Left out: kept. */
+  translations?: Record<string, Record<string, string>> | null
 }
 
 /** Where a code is used. CHECK links (a Validate check that picks the code) are read-only here. */

@@ -164,6 +164,10 @@ public class OpenApiGenerator implements Generator {
         m.put("category", c.category().name());
         m.put("message", c.message());
         put(m, "description", c.description());
+        // The message in every language it has: {"en": "...", "th": "...", ...}.
+        if (c.translations() != null && !c.translations().isEmpty() && c.messages().size() > 1) {
+            m.put("messages", c.messages());
+        }
         return m;
     }
 

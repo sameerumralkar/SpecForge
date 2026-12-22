@@ -579,6 +579,25 @@ for each basic rule the field has: **Required**, **Too short**, **Too long**, **
 The specs show the full code on each operation (`x-error-codes`, with `baseCode`) and each field's rule codes on its
 schema (`x-validation-errors`).
 
+### Text in other languages
+
+Everything is written in English first. Error messages, field labels and descriptions, and Validate check messages
+can also be given in **Thai**, **Bahasa Indonesia**, **Malay**, **Chinese (Simplified)** and **Vietnamese**.
+
+- **Error codes:** **In other languages**, in the code's dialog, has the message and description for each language.
+- **Fields:** a field has a **Label**, a display name beside its name in code ("Customer number" for `customerId`).
+  **Label and description in other languages**, in the field's constraints, has both for each language. This works
+  in the field inventory and on an object's field.
+- **Validate checks:** a check with its own message has **Message in other languages**.
+- Each shows how many of the five languages are done, e.g. *3 of 5 languages*. A language left empty falls back to
+  English.
+- Translations are typed in by people. SpecForge never sends text to a translation service.
+- **In the specs:** a field's label is its schema's `title`, and `x-translations` holds its label and description in
+  each language. Each error code's entry in `x-error-codes` has `messages`, its message in each language.
+- **In the generated code:** each error answers in the caller's language, from the `Accept-Language` header: the exact
+  language (`zh-CN`), else the same language in any country (`th-TH` gets Thai), else English.
+- Exports, imports, working copies and the shared library keep the translations.
+
 ## 10. Check the API spec
 
 **API spec** (left menu) shows the generated **OpenAPI 3.1** (REST endpoints) and **AsyncAPI 3.0** (async

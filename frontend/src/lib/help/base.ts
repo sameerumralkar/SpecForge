@@ -424,6 +424,7 @@ export const BASE_HELP: HelpBundle = {
     'above maximum code': 'The error code callers get when this field is above its maximum, wherever the field is used.',
     'not an allowed value code': 'The error code callers get when this field is not one of its allowed values, wherever the field is used.',
     'format code': 'The error code callers get when this field is not a valid value of its format (e.g. not an email), wherever the field is used.',
+    'label': 'A display name for the field, beside its name in code: "Customer number" for customerId. It is the field\'s title in the specs; give it in other languages under "Label and description in other languages".',
     'error code prefix': 'A short code (2 to 10 letters or digits) put in front of the error codes of the APIs that belong to this application or repository: Application code + Repository + Error code, e.g. PAY-SGQR-E1001.',
     'kind of payload': 'Inventory object: a reusable building block. Structure: a request, response or message body.',
     'linked capabilities': 'The capabilities this API realises. It then shows in their API inventory and in that of every level above.',

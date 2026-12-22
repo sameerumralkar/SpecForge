@@ -234,6 +234,10 @@ public class PayloadService {
                 field.setConstraintErrorCodeIds(dto.constraintErrorCodeIds());
             }
             field.setConstraintErrorCodeIds(applicable(field));
+            // Left out (null): the label and translations stay as they were.
+            PayloadField was = before.get(field.getName());
+            if (dto.label() == null && was != null) field.setLabel(was.getLabel());
+            if (dto.translations() == null && was != null) field.setTranslations(was.getTranslations());
             if (field.getName() != null && !seen.add(field.getName().toLowerCase(Locale.ROOT))) {
                 errors.add(at + "name", "another field already has this name (names must differ in more than letter case)");
             }
@@ -284,6 +288,13 @@ public class PayloadService {
     /** Checks and builds one field; {@code at} prefixes the error keys ("fields[2]."). */
     static PayloadField field(FieldDto dto, String at, Map<UUID, Payload> byId, ValidationErrors errors) {
         PayloadField f = new PayloadField();
+        String label = ValidationErrors.trimToNull(dto.label());
+        errors.maxLength(at + "label", label, 200);
+        f.setLabel(label);
+        if (dto.translations() != null) {
+            f.setTranslations(dev.specbuilder.domain.Languages.clean(dto.translations(), Map.of("label", 200, "description", 2000),
+                    at + "translations", errors));
+        }
         String name = ValidationErrors.trimToNull(dto.name());
         String nameError = IdentifierRules.checkIdentifier(name);
         if (nameError != null) {

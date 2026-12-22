@@ -65,6 +65,26 @@ public class PayloadField {
     @Column(name = "constraint_error_codes", length = 2000)
     private java.util.Map<String, String> constraintErrorCodes = new java.util.LinkedHashMap<>();
 
+    /** A display name (English) beside the technical name: "Customer number" for customerId. */
+    @Column(length = 200)
+    private String label;
+
+    /** The label and description in other languages: {"th": {"label": "...", "description": "..."}}. */
+    @Convert(converter = TranslationsConverter.class)
+    @Column(length = 8000)
+    private java.util.Map<String, java.util.Map<String, String>> translations = new java.util.LinkedHashMap<>();
+
+    public String getLabel() { return label; }
+    public void setLabel(String label) { this.label = label; }
+
+    public java.util.Map<String, java.util.Map<String, String>> getTranslations() {
+        return translations == null ? java.util.Map.of() : translations;
+    }
+
+    public void setTranslations(java.util.Map<String, java.util.Map<String, String>> translations) {
+        this.translations = new java.util.LinkedHashMap<>(translations == null ? java.util.Map.of() : translations);
+    }
+
     public PayloadField() {
     }
 
@@ -86,6 +106,8 @@ public class PayloadField {
         c.enumValues = new ArrayList<>(enumValues == null ? List.of() : enumValues);
         c.errorCodes = new ArrayList<>(errorCodes == null ? List.of() : errorCodes);
         c.constraintErrorCodes = new java.util.LinkedHashMap<>(constraintErrorCodes == null ? java.util.Map.of() : constraintErrorCodes);
+        c.label = label;
+        c.translations = new java.util.LinkedHashMap<>(getTranslations());
         return c;
     }
 

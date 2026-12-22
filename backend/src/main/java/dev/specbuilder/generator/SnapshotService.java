@@ -47,7 +47,8 @@ public class SnapshotService {
         Project p = projects.require(projectId);
         List<ErrorCodeSnapshot> codes = errorCodes.findByProjectId(projectId).stream()
                 .sorted(Comparator.comparing(ErrorCode::getCode))
-                .map(c -> new ErrorCodeSnapshot(c.getId(), c.getCode(), c.getMessage(), c.effectiveStatus(), c.getCategory(), c.getDescription()))
+                .map(c -> new ErrorCodeSnapshot(c.getId(), c.getCode(), c.getMessage(), c.effectiveStatus(), c.getCategory(), c.getDescription(),
+                        c.getTranslations()))
                 .toList();
         Map<UUID, String> codeOf = new HashMap<>();
         codes.forEach(c -> codeOf.put(c.id(), c.code()));
@@ -97,7 +98,8 @@ public class SnapshotService {
                 p.getFields().stream().map(f -> new FieldSnapshot(f.getName(), f.getType(), f.getItemType(), name(f.getRefPayload()),
                         f.isRequired(), f.getFormat(), f.getDescription(), f.getExample(), f.getMinLength(), f.getMaxLength(),
                         f.getMinimum(), f.getMaximum(), f.getPattern(), List.copyOf(f.getEnumValues()),
-                        codes(f.getErrorCodeIds(), codeOf), constraintCodes(f.getConstraintErrorCodeIds(), codeOf))).toList());
+                        codes(f.getErrorCodeIds(), codeOf), constraintCodes(f.getConstraintErrorCodeIds(), codeOf), f.getLabel(),
+                        f.getTranslations())).toList());
     }
 
     private static Map<dev.specbuilder.domain.FieldConstraint, String> constraintCodes(Map<dev.specbuilder.domain.FieldConstraint, UUID> ids,

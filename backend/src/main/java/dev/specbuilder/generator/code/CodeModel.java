@@ -40,7 +40,12 @@ public record CodeModel(
     }
 
     /** One code of the error-code inventory, for the generated ErrorCode catalog. {@code message} is a Java literal. */
-    public record ErrorCatalogEntry(String constant, String code, int status, String message, String category, String description) {
+    /** {@code messages}: a Java expression for the message in other languages (a Map), {@code java.util.Map.of()} for none. */
+    public record ErrorCatalogEntry(String constant, String code, int status, String message, String category, String description,
+                                    String messages) {
+        public ErrorCatalogEntry(String constant, String code, int status, String message, String category, String description) {
+            this(constant, code, status, message, category, description, "java.util.Map.of()");
+        }
     }
 
     /**
@@ -159,7 +164,11 @@ public record CodeModel(
     }
 
     /** {@code code} is a Java literal: the error code's string, or null. */
-    public record Check(String failsWhen, String message, String comment, int status, String code) {
+    /** {@code messages}: a Java expression for the message in other languages (a Map), or "null". */
+    public record Check(String failsWhen, String message, String comment, int status, String code, String messages) {
+        public Check(String failsWhen, String message, String comment, int status, String code) {
+            this(failsWhen, message, comment, status, code, "null");
+        }
     }
 
     /**

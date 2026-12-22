@@ -23,7 +23,7 @@
 <#list s.data.checks as c>
         // ${c.comment}
         if (${c.failsWhen}) {
-            throw new RuleViolationException(${c.status}, ${c.code}, ${c.message});
+            throw new RuleViolationException(${c.status}, ${c.code}, ${c.message}<#if c.messages != "null">, ${c.messages}</#if>);
         }
 </#list>
         return current;

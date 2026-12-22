@@ -73,7 +73,7 @@
                 ${body(s.inType)}
 <#list s.data.checks as c>
                 if (${c.failsWhen}) { // ${c.comment}
-                    throw new RuleViolationException(${c.status}, ${c.code}, ${c.message});
+                    throw new RuleViolationException(${c.status}, ${c.code}, ${c.message}<#if c.messages != "null">, ${c.messages}</#if>);
                 }
 </#list>
             })

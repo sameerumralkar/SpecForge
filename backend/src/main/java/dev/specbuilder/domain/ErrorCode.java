@@ -40,6 +40,19 @@ public class ErrorCode {
     @Column(name = "library_id")
     private UUID libraryId;
 
+    /** The message and description in other languages: {"th": {"message": "...", "description": "..."}}. */
+    @Convert(converter = TranslationsConverter.class)
+    @Column(length = 8000)
+    private java.util.Map<String, java.util.Map<String, String>> translations = new java.util.LinkedHashMap<>();
+
+    public java.util.Map<String, java.util.Map<String, String>> getTranslations() {
+        return translations == null ? java.util.Map.of() : translations;
+    }
+
+    public void setTranslations(java.util.Map<String, java.util.Map<String, String>> translations) {
+        this.translations = new java.util.LinkedHashMap<>(translations == null ? java.util.Map.of() : translations);
+    }
+
 
     protected ErrorCode() {
     }

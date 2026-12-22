@@ -76,7 +76,11 @@ public record ProjectExport(String format, Integer version, ProjectData project,
     }
 
     /** An entry of the error-code inventory. Fields, rules and checks refer to it by {@code code}. */
-    public record ErrorCodeData(String code, String message, Integer httpStatus, ErrorCategory category, String description) {
+    public record ErrorCodeData(String code, String message, Integer httpStatus, ErrorCategory category, String description,
+                                java.util.Map<String, java.util.Map<String, String>> translations) {
+        public ErrorCodeData(String code, String message, Integer httpStatus, ErrorCategory category, String description) {
+            this(code, message, httpStatus, category, description, null);
+        }
     }
 
     public static final String FORMAT = "spec-builder/project";
@@ -131,7 +135,16 @@ public record ProjectExport(String format, Integer version, ProjectData project,
     public record FieldData(String name, FieldType type, FieldType itemType, String refPayload, Boolean required,
                             String format, String description, String example, Integer minLength, Integer maxLength,
                             Double minimum, Double maximum, String pattern, List<String> enumValues, List<String> errorCodes,
-                            java.util.Map<dev.specbuilder.domain.FieldConstraint, String> constraintErrorCodes) {
+                            java.util.Map<dev.specbuilder.domain.FieldConstraint, String> constraintErrorCodes,
+                            String label, java.util.Map<String, java.util.Map<String, String>> translations) {
+
+        public FieldData(String name, FieldType type, FieldType itemType, String refPayload, Boolean required,
+                         String format, String description, String example, Integer minLength, Integer maxLength,
+                         Double minimum, Double maximum, String pattern, List<String> enumValues, List<String> errorCodes,
+                         java.util.Map<dev.specbuilder.domain.FieldConstraint, String> constraintErrorCodes) {
+            this(name, type, itemType, refPayload, required, format, description, example, minLength, maxLength, minimum, maximum,
+                    pattern, enumValues, errorCodes, constraintErrorCodes, null, null);
+        }
 
         public FieldData(String name, FieldType type, FieldType itemType, String refPayload, Boolean required,
                          String format, String description, String example, Integer minLength, Integer maxLength,

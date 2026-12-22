@@ -209,10 +209,40 @@ class GeneratedProjectCompilesTest extends ApiTestSupport {
                 if (c != null) ((ObjectNode) f).set("constraintErrorCodes", JSON.valueToTree(c));
             }
         }
+        // Text in other languages: a code's message, a check's message, a field's label.
+        for (JsonNode c : example.get("errorCodes")) {
+            if (c.get("code").asString().equals("SGQR-2011")) {
+                ((ObjectNode) c).set("translations", JSON.valueToTree(Map.of("th", Map.of("message", "QR นี้หมดอายุแล้ว"),
+                        "zh_cn", Map.of("message", "此二维码已过期"))));
+            }
+        }
+        for (JsonNode e : example.get("endpoints")) {
+            for (JsonNode r : e.get("rules")) {
+                if (!r.get("type").asString().equals("VALIDATE")) continue;
+                for (JsonNode c : r.at("/config/checks")) {
+                    if ("This QR has expired".equals(c.path("message").asString(null))) {
+                        ((ObjectNode) c).set("messages", JSON.valueToTree(Map.of("vi", "Mã QR này đã hết hạn")));
+                    }
+                }
+            }
+        }
+        for (JsonNode pl : example.get("payloads")) {
+            if (!pl.get("name").asString().equals("Merchant")) continue;
+            for (JsonNode f : pl.get("fields")) {
+                if (f.get("name").asString().equals("name")) {
+                    ((ObjectNode) f).put("label", "Merchant name");
+                    ((ObjectNode) f).set("translations", JSON.valueToTree(Map.of("ms", Map.of("label", "Nama peniaga"))));
+                }
+            }
+        }
         Response imported = post("/api/projects/import", example).expect(201);
         String p = imported.json().at("/project/id").asString();
         track(p);
         String full = appPrefix + "-" + repoPrefix + "-";
+        assertThat(file(p, "/error/ErrorCatalog.java")).contains("SGQR_2011(\"SGQR-2011\", 422, \"This QR has expired\", java.util.Map.of(\"th\", ",
+                "\"zh-CN\", ");
+        assertThat(file(p, "/error/ApiExceptionHandler.java")).contains("e.getMessage(LocaleContextHolder.getLocale())");
+        assertThat(file(p, "/service/PaymentsServiceImpl.java")).contains("\"This QR has expired\", java.util.Map.of(\"vi\", ");
         assertThat(file(p, "/dto/CreateQrCodeRequest.java")).contains("@NotNull(message = \"SGQR-1000\")");
         assertThat(file(p, "/dto/Merchant.java")).contains("@Size(max = 25, message = \"SGQR-1004\")");
         assertThat(file(p, "/error/ErrorCatalog.java")).contains("public static java.util.Optional<ErrorCatalog> find(String code)");
@@ -220,7 +250,8 @@ class GeneratedProjectCompilesTest extends ApiTestSupport {
                 .contains("throw $code.get().violationFor(\"" + appPrefix + "-" + repoPrefix + "\");")
                 .contains("\"" + full + "SGQR-2011\"");
         String spec = get("/api/projects/" + p + "/specs").json().toString();
-        assertThat(spec).contains(full + "SGQR-1002", "baseCode", "x-validation-errors");
+        assertThat(spec).contains(full + "SGQR-1002", "baseCode", "x-validation-errors", "title: Merchant name", "x-translations",
+                "Nama peniaga", "en: This QR has expired");
         compile(p, "error-nomenclature");
     }
 

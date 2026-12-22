@@ -30,11 +30,29 @@ public record ValidateConfig(
     /**
      * One check on a field path such as {@code customerId} or {@code items[].quantity}. {@code errorCodeId}
      * picks the error code it fails with; without one it uses the field's first code, then the rule's.
+     * {@code messages}: the message in other languages (th, id, ms, zh-CN, vi); other languages and blanks are dropped.
      */
-    public record Check(@NotBlank String field, @NotNull CheckKind kind, String value, String message, UUID errorCodeId) {
+    public record Check(@NotBlank String field, @NotNull CheckKind kind, String value, String message, UUID errorCodeId,
+                        java.util.Map<String, String> messages) {
+
+        public Check {
+            java.util.Map<String, String> clean = new java.util.LinkedHashMap<>();
+            if (messages != null) {
+                for (String lang : dev.specbuilder.domain.Languages.ORDER) {
+                    messages.forEach((k, v) -> {
+                        if (lang.equals(dev.specbuilder.domain.Languages.tag(k)) && v != null && !v.isBlank()) clean.put(lang, v.trim());
+                    });
+                }
+            }
+            messages = clean.isEmpty() ? null : java.util.Collections.unmodifiableMap(clean);
+        }
+
+        public Check(String field, CheckKind kind, String value, String message, UUID errorCodeId) {
+            this(field, kind, value, message, errorCodeId, null);
+        }
 
         public Check(String field, CheckKind kind, String value, String message) {
-            this(field, kind, value, message, null);
+            this(field, kind, value, message, null, null);
         }
     }
 

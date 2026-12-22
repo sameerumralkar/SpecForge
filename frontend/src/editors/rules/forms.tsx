@@ -8,6 +8,7 @@ import { mono } from '../../theme'
 import { ExpressionInput, FieldPathInput, SelectInput, type RuleFormProps } from './inputs'
 import { get, num, pathOptions } from './configHelpers'
 import { ErrorCodePicker } from '../../components/errors/ErrorCodes'
+import { TranslationsEditor } from '../../components/languages/TranslationsEditor'
 
 type Row = Record<string, unknown>
 
@@ -83,6 +84,11 @@ export function ValidateForm({ config, onChange, err, ctx }: RuleFormProps) {
                     onChange={(ids) => set({ errorCodeId: ids[0] ?? null })} helperText="Overrides the field's and the rule's code" />
                 </Box>
               </Stack>
+              {s(c.message) && (
+                <TranslationsEditor title="Message in other languages" properties={[{ key: 'message', label: 'Message', english: s(c.message) }]}
+                  value={Object.fromEntries(Object.entries((c.messages ?? {}) as Record<string, string>).map(([lang, text]) => [lang, { message: text }]))}
+                  onChange={(t) => set({ messages: Object.fromEntries(Object.entries(t).filter(([, v]) => v?.message).map(([lang, v]) => [lang, v!.message])) })} />
+              )}
             </Stack>
           )
         }} />

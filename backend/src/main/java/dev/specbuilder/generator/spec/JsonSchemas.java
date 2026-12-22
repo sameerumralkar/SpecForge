@@ -68,7 +68,19 @@ final class JsonSchemas {
             put(schema, "minLength", f.minLength());
             put(schema, "maxLength", f.maxLength());
         }
+        put(schema, "title", f.label());
         put(schema, "description", f.description());
+        // The label (as title) and description in other languages: {"th": {"title": "...", "description": "..."}}.
+        if (f.translations() != null && !f.translations().isEmpty()) {
+            Map<String, Object> langs = obj();
+            f.translations().forEach((lang, texts) -> {
+                Map<String, Object> t = obj();
+                put(t, "title", texts.get("label"));
+                put(t, "description", texts.get("description"));
+                if (!t.isEmpty()) langs.put(lang, t);
+            });
+            if (!langs.isEmpty()) schema.put("x-translations", langs);
+        }
         if (f.example() != null && !f.example().isBlank()) {
             schema.put("examples", List.of(example(f, pointer)));
         }

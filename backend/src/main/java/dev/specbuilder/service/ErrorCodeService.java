@@ -114,7 +114,7 @@ public class ErrorCodeService {
             }
             if (readConfig(r) instanceof ValidateConfig v && v.errorCodeRefs().contains(id)) {
                 r.setConfig(codec.write(new ValidateConfig(v.checks().stream()
-                        .map(c -> id.equals(c.errorCodeId()) ? new ValidateConfig.Check(c.field(), c.kind(), c.value(), c.message()) : c)
+                        .map(c -> id.equals(c.errorCodeId()) ? new ValidateConfig.Check(c.field(), c.kind(), c.value(), c.message(), null, c.messages()) : c)
                         .toList(), v.failureStatus())));
             }
         }
@@ -226,6 +226,8 @@ public class ErrorCodeService {
             errors.add("category", "is required");
         }
         errors.maxLength("description", request.description(), 2000);
+        java.util.Map<String, java.util.Map<String, String>> translations = request.translations() == null ? target.getTranslations()
+                : dev.specbuilder.domain.Languages.clean(request.translations(), java.util.Map.of("message", 500, "description", 2000), "translations", errors);
         errors.throwIfAny();
 
         // Look-alikes: another code that already says this (letter case, spacing and closing punctuation aside).
@@ -242,6 +244,7 @@ public class ErrorCodeService {
         target.setHttpStatus(request.httpStatus());
         target.setCategory(request.category());
         target.setDescription(ValidationErrors.trimToNull(request.description()));
+        target.setTranslations(translations);
     }
 
     private ErrorCodeView view(ErrorCode c) {
@@ -250,7 +253,7 @@ public class ErrorCodeService {
 
     private static ErrorCodeView view(ErrorCode c, List<ErrorLink> links) {
         return new ErrorCodeView(c.getId(), c.getProject().getId(), c.getCode(), c.getMessage(), c.getHttpStatus(),
-                c.effectiveStatus(), c.getCategory(), c.getDescription(), links, c.getLibraryId());
+                c.effectiveStatus(), c.getCategory(), c.getDescription(), links, c.getLibraryId(), c.getTranslations());
     }
 
     private static void unlinkConstraints(PayloadField f, UUID id) {

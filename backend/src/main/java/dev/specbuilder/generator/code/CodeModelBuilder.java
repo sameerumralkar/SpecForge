@@ -1,6 +1,7 @@
 package dev.specbuilder.generator.code;
 
 import dev.specbuilder.domain.FieldConstraint;
+import dev.specbuilder.domain.Languages;
 
 import dev.specbuilder.domain.*;
 import dev.specbuilder.domain.rule.*;
@@ -78,6 +79,14 @@ final class CodeModelBuilder {
                 .or(() -> firstCode(r.errorCodes()));
     }
 
+    /** {@code java.util.Map.of("th", "...", ...)} for messages in other languages; null when there are none. */
+    static String messagesLiteral(Map<String, String> messages) {
+        if (messages == null || messages.isEmpty()) return null;
+        List<String> args = new ArrayList<>();
+        messages.forEach((lang, text) -> { args.add(Names.literal(lang)); args.add(Names.literal(text)); });
+        return "java.util.Map.of(" + String.join(", ", args) + ")";
+    }
+
     /** The code as this API answers with it (Application code + Repository + Error code), as a Java literal. */
     private static String codeLiteral(EndpointSnapshot e, Optional<ErrorCodeSnapshot> code) {
         return code.map(c -> Names.literal(e.fullCode(c.code()))).orElse("null");
@@ -138,7 +147,8 @@ final class CodeModelBuilder {
         Names.Registry constants = new Names.Registry();
         List<ErrorCatalogEntry> catalog = project.errorCodes().stream()
                 .map(c -> new ErrorCatalogEntry(constants.claim(Names.constant(c.code())), c.code(), c.status(), Names.literal(c.message()),
-                        c.category().name(), c.description()))
+                        c.category().name(), c.description(), Optional.ofNullable(messagesLiteral(Languages.property(c.translations(), "message")))
+                        .orElse("java.util.Map.of()")))
                 .toList();
         // How to make an empty value: new Order() for a class, new Order(null, null) for a record.
         Map<String, String> newDto = new TreeMap<>();
@@ -747,8 +757,10 @@ final class CodeModelBuilder {
             int status = h.fallback().httpStatus() != null ? h.fallback().httpStatus() : code.map(ErrorCodeSnapshot::status).orElse(503);
             String message = h.fallback().message() != null ? h.fallback().message()
                     : code.map(ErrorCodeSnapshot::message).orElse("The request could not be completed");
+            String messages = h.fallback().message() != null ? null
+                    : code.map(x -> messagesLiteral(Languages.property(x.translations(), "message"))).orElse(null);
             body.append("throw new RuleViolationException(").append(status).append(", ").append(codeLiteral(ctx.e(), code)).append(", ")
-                    .append(Names.literal(message)).append("); }");
+                    .append(Names.literal(message)).append(messages == null ? "" : ", " + messages).append("); }");
         } else {
             body.append("return ").append(defaultValue).append("; }");
         }
@@ -841,8 +853,13 @@ final class CodeModelBuilder {
             case MAX_LENGTH -> c.field() + " allows at most " + v + " characters or items";
             case CUSTOM -> c.field() + " must satisfy " + v;
         };
+        // The message in other languages: the check's own, else its code's (the built-in English text has none).
+        Map<String, String> translated = c.message() != null && !c.message().isBlank() ? (c.messages() == null ? Map.of() : c.messages())
+                : code.map(x -> Languages.property(x.translations(), "message")).orElse(Map.of());
+        String messages = messagesLiteral(translated);
         return new Check(failsWhen, Names.literal(message), c.kind() + " " + c.field() + (v == null ? "" : " " + v)
-                + code.map(x -> " → " + e.fullCode(x.code())).orElse(""), code.map(ErrorCodeSnapshot::status).orElse(ruleStatus), codeLiteral(e, code));
+                + code.map(x -> " → " + e.fullCode(x.code())).orElse(""), code.map(ErrorCodeSnapshot::status).orElse(ruleStatus), codeLiteral(e, code),
+                messages == null ? "null" : messages);
     }
 
     private Step transform(EndpointContext ctx, RuleSnapshot r, TransformConfig t, String method, String signature,

@@ -3,6 +3,7 @@ package ${project.basePackage}.error;
 <#if features.camel>
 import org.apache.camel.CamelExecutionException;
 </#if>
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -15,7 +16,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(RuleViolationException.class)
     ProblemDetail ruleViolation(RuleViolationException e) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.valueOf(e.getStatus()), e.getMessage());
+        // In the caller's language (Accept-Language), when the message has one; English otherwise.
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.valueOf(e.getStatus()), e.getMessage(LocaleContextHolder.getLocale()));
         if (e.getCode() != null) {
             problem.setProperty("code", e.getCode());
         }

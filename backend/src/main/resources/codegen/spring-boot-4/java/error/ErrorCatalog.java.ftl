@@ -10,17 +10,24 @@ public enum ErrorCatalog {
 <#list model.errorCodes as c>
 
     /** ${c.category}<#if c.description??>: ${j.doc(c.description)}</#if> */
-    ${c.constant}("${c.code}", ${c.status}, ${c.message})<#if c?has_next>,<#else>;</#if>
+    ${c.constant}("${c.code}", ${c.status}, ${c.message}<#if c.messages != "java.util.Map.of()">, ${c.messages}</#if>)<#if c?has_next>,<#else>;</#if>
 </#list>
 
     private final String code;
     private final int status;
     private final String message;
+    /** The message in other languages, by language tag ("th", "zh-CN"…). */
+    private final java.util.Map<String, String> messages;
 
     ErrorCatalog(String code, int status, String message) {
+        this(code, status, message, java.util.Map.of());
+    }
+
+    ErrorCatalog(String code, int status, String message, java.util.Map<String, String> messages) {
         this.code = code;
         this.status = status;
         this.message = message;
+        this.messages = messages;
     }
 
     public String code() {
@@ -52,12 +59,12 @@ public enum ErrorCatalog {
 
     /** The exception for an API with this prefix: the full code, this status and message. */
     public RuleViolationException violationFor(String prefix) {
-        return new RuleViolationException(status, code(prefix), message);
+        return new RuleViolationException(status, code(prefix), message, messages);
     }
 
     /** The exception that answers with this code, its status and its message. */
     public RuleViolationException violation() {
-        return new RuleViolationException(status, code, message);
+        return new RuleViolationException(status, code, message, messages);
     }
 
     /** The same, with a more specific message. */

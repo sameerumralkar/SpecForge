@@ -8,6 +8,7 @@ import { keys } from '../api/hooks'
 import { CONSTRAINT_LABEL, fieldConstraints, type Field, type FieldConstraint, type FieldType } from '../api/types'
 import { ErrorCodePicker } from '../components/errors/ErrorCodes'
 import { ErrorSummary } from '../components/ErrorSummary'
+import { TranslationsEditor } from '../components/languages/TranslationsEditor'
 import { mono } from '../theme'
 
 const NUMERIC: FieldType[] = ['INTEGER', 'LONG', 'NUMBER', 'DECIMAL']
@@ -33,6 +34,8 @@ export function FieldConstraints({ field: f, onChange, err }: {
   return (
     <Stack spacing={2} sx={{ py: 2 }}>
       <Stack direction="row" spacing={2}>
+        <TextField label="Label" placeholder="e.g. Customer number" value={f.label ?? ''} onChange={(e) => onChange({ label: e.target.value })}
+          error={!!err('label')} helperText={err('label') ?? 'A display name, beside the name in code'} sx={{ maxWidth: 240 }} />
         <TextField label="Description" value={f.description ?? ''} onChange={(e) => onChange({ description: e.target.value })} error={!!err('description')} helperText={err('description')} />
         <TextField label="Example" value={f.example ?? ''} onChange={(e) => onChange({ example: e.target.value })} sx={{ maxWidth: 220 }} />
         <TextField label="Format" placeholder="email, uri, …" value={f.format ?? ''} onChange={(e) => onChange({ format: e.target.value })} sx={{ maxWidth: 180 }}
@@ -57,6 +60,8 @@ export function FieldConstraints({ field: f, onChange, err }: {
               error={!!err('enumValues')} helperText={err('enumValues') ?? 'Leave empty to allow any text'} />
           )} />
       )}
+      <TranslationsEditor title="Label and description in other languages" value={f.translations} onChange={(translations) => onChange({ translations })}
+        properties={[{ key: 'label', label: 'Label', english: f.label }, { key: 'description', label: 'Description', multiline: true, english: f.description }]} />
       <ConstraintCodes field={f} onChange={onChange} err={err} />
       <ErrorCodePicker value={f.errorCodeIds ?? []} onChange={(errorCodeIds) => onChange({ errorCodeIds })} error={err('errorCodeIds')}
         helperText="Further codes this field can fail with (in processing rules); Validate checks on the field use the first" />

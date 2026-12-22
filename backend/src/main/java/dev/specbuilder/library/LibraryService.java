@@ -237,7 +237,7 @@ public class LibraryService {
                 continue;
             }
             UUID copyId = codeService.create(to.getId(), new ErrorCodeRequest(c.getCode(), c.getMessage(), c.getHttpStatus(),
-                    c.getCategory(), c.getDescription()), true).id();
+                    c.getCategory(), c.getDescription(), c.getTranslations()), true).id();
             ErrorCode copy = errorCodes.findById(copyId).orElseThrow();
             targetCodes.add(copy);
             codeMap.put(c.getId(), copyId);
@@ -302,7 +302,7 @@ public class LibraryService {
             FieldDto dto = field(d.getField(), Map.of(), codeMap);
             dto = new FieldDto(name, dto.type(), dto.itemType(), null, null, dto.required(), dto.format(), dto.description(), dto.example(),
                     dto.minLength(), dto.maxLength(), dto.minimum(), dto.maximum(), dto.pattern(), dto.enumValues(), dto.errorCodeIds(),
-                    dto.constraintErrorCodeIds());
+                    dto.constraintErrorCodeIds(), dto.label(), dto.translations());
             UUID copyId = fieldService.create(to.getId(), dto, true).id();
             FieldDefinition copy = fieldDefinitions.findById(copyId).orElseThrow();
             targetFields.add(copy);
@@ -317,7 +317,7 @@ public class LibraryService {
         return new FieldDto(f.getName(), f.getType(), f.getItemType(), ref, null, f.isRequired(), f.getFormat(), f.getDescription(),
                 f.getExample(), f.getMinLength(), f.getMaxLength(), f.getMinimum(), f.getMaximum(), f.getPattern(),
                 List.copyOf(f.getEnumValues()), f.getErrorCodeIds().stream().map(codeMap::get).filter(Objects::nonNull).toList(),
-                mapped(f.getConstraintErrorCodeIds(), codeMap));
+                mapped(f.getConstraintErrorCodeIds(), codeMap), f.getLabel(), f.getTranslations());
     }
 
     private static Map<dev.specbuilder.domain.FieldConstraint, UUID> mapped(Map<dev.specbuilder.domain.FieldConstraint, UUID> ids, Map<UUID, UUID> codeMap) {

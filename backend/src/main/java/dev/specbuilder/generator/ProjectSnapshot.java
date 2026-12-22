@@ -101,7 +101,7 @@ public record ProjectSnapshot(
         List<PayloadSnapshot> renamedPayloads = payloads.stream().map(p -> new PayloadSnapshot(p.id(), rename.apply(p.name()), p.description(),
                 p.example(), p.fields().stream().map(f -> new FieldSnapshot(f.name(), f.type(), f.itemType(), rename.apply(f.refPayload()),
                         f.required(), f.format(), f.description(), f.example(), f.minLength(), f.maxLength(), f.minimum(), f.maximum(),
-                        f.pattern(), f.enumValues(), f.errorCodes(), f.constraintErrorCodes())).toList())).toList();
+                        f.pattern(), f.enumValues(), f.errorCodes(), f.constraintErrorCodes(), f.label(), f.translations())).toList())).toList();
         List<EndpointSnapshot> renamedEndpoints = endpoints.stream().map(e -> new EndpointSnapshot(e.id(), e.kind(), e.name(), e.summary(),
                 e.description(), e.tags(), e.implementationStyle(), e.parameters(), e.httpMethod(), e.path(), rename.apply(e.requestPayload()),
                 e.responses().stream().map(r -> new ResponseSnapshot(r.statusCode(), r.description(), rename.apply(r.payload()))).toList(),
@@ -112,7 +112,20 @@ public record ProjectSnapshot(
     }
 
     /** An entry of the error-code inventory; {@code status} is the effective HTTP status. Sorted by code. */
-    public record ErrorCodeSnapshot(UUID id, String code, String message, int status, ErrorCategory category, String description) {
+    /** {@code translations}: the message and description in other languages, {"th": {"message": "..."}}. */
+    public record ErrorCodeSnapshot(UUID id, String code, String message, int status, ErrorCategory category, String description,
+                                    Map<String, Map<String, String>> translations) {
+        public ErrorCodeSnapshot(UUID id, String code, String message, int status, ErrorCategory category, String description) {
+            this(id, code, message, status, category, description, Map.of());
+        }
+
+        /** The message in every language: English first ("en"), then the translations. */
+        public Map<String, String> messages() {
+            Map<String, String> out = new LinkedHashMap<>();
+            out.put(dev.specbuilder.domain.Languages.MAIN, message);
+            out.putAll(dev.specbuilder.domain.Languages.property(translations, "message"));
+            return out;
+        }
     }
 
     public record PayloadSnapshot(UUID id, String name, String description, String example, List<FieldSnapshot> fields) {
@@ -123,7 +136,16 @@ public record ProjectSnapshot(
             String name, FieldType type, FieldType itemType, String refPayload, boolean required,
             String format, String description, String example,
             Integer minLength, Integer maxLength, Double minimum, Double maximum, String pattern, List<String> enumValues,
-            List<String> errorCodes, Map<dev.specbuilder.domain.FieldConstraint, String> constraintErrorCodes) {
+            List<String> errorCodes, Map<dev.specbuilder.domain.FieldConstraint, String> constraintErrorCodes,
+            String label, Map<String, Map<String, String>> translations) {
+
+        public FieldSnapshot(String name, FieldType type, FieldType itemType, String refPayload, boolean required,
+                             String format, String description, String example, Integer minLength, Integer maxLength,
+                             Double minimum, Double maximum, String pattern, List<String> enumValues, List<String> errorCodes,
+                             Map<dev.specbuilder.domain.FieldConstraint, String> constraintErrorCodes) {
+            this(name, type, itemType, refPayload, required, format, description, example, minLength, maxLength, minimum, maximum,
+                    pattern, enumValues, errorCodes, constraintErrorCodes, null, Map.of());
+        }
 
         public FieldSnapshot(String name, FieldType type, FieldType itemType, String refPayload, boolean required,
                              String format, String description, String example, Integer minLength, Integer maxLength,

@@ -136,6 +136,8 @@ public class FieldDefinitionService {
             field.setConstraintErrorCodeIds(request.constraintErrorCodeIds());
         }
         field.setConstraintErrorCodeIds(PayloadService.applicable(field));
+        if (request.label() == null) field.setLabel(target.getField().getLabel());
+        if (request.translations() == null) field.setTranslations(target.getField().getTranslations());
         errors.throwIfAny();
 
         // Look-alikes: another entry with the same type and the same checks, under another name. Plain fields with

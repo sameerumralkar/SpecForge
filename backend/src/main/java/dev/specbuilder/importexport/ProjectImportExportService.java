@@ -103,7 +103,8 @@ public class ProjectImportExportService {
                         p.allowCircularReferences(), p.dtoSuffix(), p.dtoPackage().equals("dto") ? null : p.dtoPackage(),
                         p.dtoStyle() == dev.specbuilder.domain.DtoStyle.CLASS ? null : p.dtoStyle(), libraryData(projectId)),
                 payloadData, endpointData,
-                codeViews.stream().map(c -> new ErrorCodeData(c.code(), c.message(), c.httpStatus(), c.category(), c.description())).toList(),
+                codeViews.stream().map(c -> new ErrorCodeData(c.code(), c.message(), c.httpStatus(), c.category(), c.description(),
+                        c.translations() == null || c.translations().isEmpty() ? null : c.translations())).toList(),
                 fieldInventory.isEmpty() ? null : fieldInventory,
                 levels.equals(CapabilityService.DEFAULT_LEVELS) ? null : levels,
                 capabilityTree.isEmpty() ? null : capabilityTree,
@@ -166,7 +167,8 @@ public class ProjectImportExportService {
     private static FieldData fieldData(FieldDto f, Map<UUID, String> codeNames) {
         return new FieldData(f.name(), f.type(), f.itemType(), f.refPayloadName(), Boolean.TRUE.equals(f.required()),
                 f.format(), f.description(), f.example(), f.minLength(), f.maxLength(), f.minimum(), f.maximum(), f.pattern(),
-                f.enumValues(), codes(f.errorCodeIds(), codeNames), constraintCodes(f.constraintErrorCodeIds(), codeNames));
+                f.enumValues(), codes(f.errorCodeIds(), codeNames), constraintCodes(f.constraintErrorCodeIds(), codeNames), f.label(),
+                f.translations() == null || f.translations().isEmpty() ? null : f.translations());
     }
 
     private static Map<dev.specbuilder.domain.FieldConstraint, String> constraintCodes(Map<dev.specbuilder.domain.FieldConstraint, UUID> ids,
@@ -365,7 +367,7 @@ public class ProjectImportExportService {
         for (int i = 0; i < codeData.size(); i++) {
             ErrorCodeData c = codeData.get(i);
             ErrorCodeView view = prefixed("errorCodes[" + i + "]", () -> errorCodes.create(projectId,
-                    new ErrorCodeRequest(c.code(), c.message(), c.httpStatus(), c.category(), c.description())));
+                    new ErrorCodeRequest(c.code(), c.message(), c.httpStatus(), c.category(), c.description(), c.translations())));
             codeIds.put(view.code().toUpperCase(Locale.ROOT), view.id());
         }
 
@@ -377,7 +379,8 @@ public class ProjectImportExportService {
             List<UUID> fieldCodes = codeRefs(codeIds, f.errorCodes(), at + ".errorCodes");
             FieldDefinitionView created = prefixed(at, () -> fieldDefinitions.create(projectId, new FieldDto(f.name(), f.type(), f.itemType(), null, null, f.required(),
                     f.format(), f.description(), f.example(), f.minLength(), f.maxLength(), f.minimum(), f.maximum(), f.pattern(),
-                    f.enumValues(), fieldCodes, constraintRefs(codeIds, f.constraintErrorCodes(), at + ".constraintErrorCodes"))));
+                    f.enumValues(), fieldCodes, constraintRefs(codeIds, f.constraintErrorCodes(), at + ".constraintErrorCodes"), f.label(),
+                    f.translations())));
             fieldIds.put(created.field().name().toLowerCase(Locale.ROOT), created.id());
         }
         if (data.canonicalFields() != null) {
@@ -410,7 +413,7 @@ public class ProjectImportExportService {
                 fields.add(new FieldDto(f.name(), f.type(), f.itemType(), ref(ids, f.refPayload(), at + ".fields[" + j + "].refPayload"), null,
                         f.required(), f.format(), f.description(), f.example(), f.minLength(), f.maxLength(), f.minimum(), f.maximum(),
                         f.pattern(), f.enumValues(), codeRefs(codeIds, f.errorCodes(), at + ".fields[" + j + "].errorCodes"),
-                        constraintRefs(codeIds, f.constraintErrorCodes(), at + ".fields[" + j + "].constraintErrorCodes")));
+                        constraintRefs(codeIds, f.constraintErrorCodes(), at + ".fields[" + j + "].constraintErrorCodes"), f.label(), f.translations()));
             }
             prefixed(at, () -> payloads.update(projectId, ids.get(pd.name()), new PayloadRequest(pd.name(), pd.description(), pd.example(), fields)));
             if (pd.canonical() != null) specReferences.restore(projectId, ids.get(pd.name()), pd.canonical());
