@@ -10,4 +10,7 @@ public interface AnalysisRuns extends JpaRepository<AnalysisRun, UUID> {
     List<AnalysisRun> findTop50ByOrderByRequestedAtDesc();
 
     List<AnalysisRun> findByStatusIn(List<AnalysisRun.Status> statuses);
+
+    @org.springframework.data.jpa.repository.Query("select max(r.finishedAt) from AnalysisRun r")
+    java.time.Instant lastFinished();
 }

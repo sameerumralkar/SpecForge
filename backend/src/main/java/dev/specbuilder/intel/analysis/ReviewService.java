@@ -61,8 +61,20 @@ public class ReviewService {
     }
 
     /** Fields that look like one thing across objects and repositories, with the name they could share. */
-    public record DuplicateGroup(String proposedCanonicalName, List<FieldSide> members, int repositories, String weakestConfidence,
+    public record DuplicateGroup(String key, String proposedCanonicalName, List<FieldSide> members, int repositories, String weakestConfidence,
                                  int open, int accepted) {
+    }
+
+    /** A duplicate group without its members: one line of the tree, opened to see its repositories and fields. */
+    public record DuplicateSummary(String key, String proposedCanonicalName, int fields, int repositories, String weakestConfidence,
+                                   int open, int accepted) {
+    }
+
+    /** A group's fields, by repository. */
+    public record DuplicateBranch(UUID repositoryId, String repositoryName, List<FieldSide> members) {
+    }
+
+    public record DuplicateDetail(DuplicateSummary group, List<DuplicateBranch> repositories) {
     }
 
     public record ProposedField(String proposedCanonicalName, String normalizedType, List<FieldSide> sources, List<String> conflicts) {
@@ -95,10 +107,12 @@ public class ReviewService {
     private final AnalysisRuns runs;
     private final Access access;
     private final AuditService audit;
+    private final dev.specbuilder.intel.repo.RepositoryScans scans;
 
     public ReviewService(FieldMappingCandidates fieldCandidates, ObjectMappingCandidates objectCandidates, ReviewDecisions decisions,
                          DiscoveredFields fields, DiscoveredObjects objects, CodeRepositories repositories, SourceArtifacts artifacts,
-                         AnalysisRuns runs, Access access, AuditService audit) {
+                         AnalysisRuns runs, Access access, AuditService audit, dev.specbuilder.intel.repo.RepositoryScans scans) {
+        this.scans = scans;
         this.fieldCandidates = fieldCandidates;
         this.objectCandidates = objectCandidates;
         this.decisions = decisions;
@@ -269,8 +283,64 @@ public class ReviewService {
 
     // ------------------------------------------------------------------ duplicates and the workbench
 
+    /** The groups, worked out once and kept until candidates, decisions, analyses, scans or repositories change. */
+    private record Cached(String stamp, List<DuplicateGroup> groups) {
+    }
+
+    private volatile Cached duplicates;
+
+    private String stamp() {
+        return fieldCandidates.count() + "|" + fieldCandidates.lastUpdated() + "|" + runs.lastFinished() + "|" + scans.lastFinished()
+                + "|" + repositories.count() + "|" + decisions.count();
+    }
+
+    private List<DuplicateGroup> allDuplicates() {
+        String stamp = stamp();
+        Cached c = duplicates;
+        if (c != null && c.stamp().equals(stamp)) return c.groups();
+        List<DuplicateGroup> groups = List.copyOf(computeDuplicates());
+        duplicates = new Cached(stamp, groups);
+        return groups;
+    }
+
     /** Groups of fields linked by accepted or open medium/high candidates (never by rejected ones), largest first. */
     public List<DuplicateGroup> duplicates(UUID repositoryId) {
+        return allDuplicates().stream().filter(g -> repositoryId == null || g.members().stream().anyMatch(m -> repositoryId.equals(m.repositoryId())))
+                .toList();
+    }
+
+    /** One page of the groups, without their members (the tree's top level). */
+    public PageView<DuplicateSummary> duplicateSummaries(UUID repositoryId, boolean crossRepository, String q, int page, int size) {
+        String needle = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
+        List<DuplicateSummary> all = duplicates(repositoryId).stream()
+                .filter(g -> !crossRepository || g.repositories() > 1)
+                .filter(g -> needle.isEmpty() || g.proposedCanonicalName().toLowerCase(Locale.ROOT).contains(needle)
+                        || g.members().stream().anyMatch(m -> m.name().toLowerCase(Locale.ROOT).contains(needle)
+                        || String.valueOf(m.objectName()).toLowerCase(Locale.ROOT).contains(needle)))
+                .map(ReviewService::summary).toList();
+        int s = Math.max(1, Math.min(size, 200));
+        int from = Math.min(Math.max(page, 0) * s, all.size());
+        return new PageView<>(all.subList(from, Math.min(from + s, all.size())), all.size(), Math.max(page, 0), s);
+    }
+
+    /** One group's fields, by repository (the tree opened). */
+    public DuplicateDetail duplicate(String key) {
+        DuplicateGroup g = allDuplicates().stream().filter(x -> x.key().equals(key)).findFirst()
+                .orElseThrow(() -> new NotFoundException("Duplicate group not found: the analysis may have changed it. Reload the list."));
+        Map<UUID, List<FieldSide>> byRepo = new LinkedHashMap<>();
+        for (FieldSide m : g.members()) byRepo.computeIfAbsent(m.repositoryId(), k -> new ArrayList<>()).add(m);
+        List<DuplicateBranch> branches = byRepo.entrySet().stream()
+                .map(e -> new DuplicateBranch(e.getKey(), e.getValue().getFirst().repositoryName(), e.getValue()))
+                .sorted(Comparator.comparing(DuplicateBranch::repositoryName, Comparator.nullsLast(Comparator.naturalOrder()))).toList();
+        return new DuplicateDetail(summary(g), branches);
+    }
+
+    private static DuplicateSummary summary(DuplicateGroup g) {
+        return new DuplicateSummary(g.key(), g.proposedCanonicalName(), g.members().size(), g.repositories(), g.weakestConfidence(), g.open(), g.accepted());
+    }
+
+    private List<DuplicateGroup> computeDuplicates() {
+        UUID repositoryId = null;
         List<FieldMappingCandidate> links = fieldCandidates.findAll().stream()
                 .filter(c -> c.getTargetFieldId() != null && c.getStatus() != FieldMappingCandidate.Status.REJECTED
                         && !"LOW".equals(c.getConfidence())).toList();
@@ -309,7 +379,9 @@ public class ReviewService {
             String weakest = cs.stream().map(FieldMappingCandidate::getConfidence).min(Comparator.comparingInt(ReviewService::rank)).orElse("MEDIUM");
             String name = cs.stream().map(FieldMappingCandidate::getProposedCanonicalName).filter(Objects::nonNull).findFirst()
                     .orElse(members.getFirst().name());
-            out.add(new DuplicateGroup(name, members, (int) members.stream().map(FieldSide::repositoryId).distinct().count(), weakest,
+            String key = UUID.nameUUIDFromBytes((name + "|" + members.stream().map(m -> m.fieldId().toString()).sorted()
+                    .collect(Collectors.joining(","))).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+            out.add(new DuplicateGroup(key, name, members, (int) members.stream().map(FieldSide::repositoryId).distinct().count(), weakest,
                     (int) cs.stream().filter(c -> c.getStatus() == FieldMappingCandidate.Status.OPEN).count(),
                     (int) cs.stream().filter(c -> c.getStatus() == FieldMappingCandidate.Status.ACCEPTED).count()));
         }

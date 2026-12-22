@@ -143,6 +143,22 @@ class SemanticAnalysisApiTest {
         assertThat(ids).isNotNull();
         assertThat(ids.get("repositories").asInt()).isGreaterThanOrEqualTo(2);
 
+        // The tree: a page of names without their fields, then one group opened, its fields by repository.
+        JsonNode page = call("GET", "/api/intel/analysis/duplicate-groups?q=customerId&crossRepository=true&size=10", null, 200);
+        JsonNode top = null;
+        for (JsonNode g : page.get("items")) if (g.get("proposedCanonicalName").asString().equals("customerId")) top = g;
+        assertThat(top).isNotNull();
+        assertThat(top.has("members")).isFalse();
+        assertThat(top.get("key").asString()).isEqualTo(ids.get("key").asString());
+        assertThat(top.get("fields").asInt()).isEqualTo(ids.get("members").size());
+        JsonNode opened = call("GET", "/api/intel/analysis/duplicate-groups/" + top.get("key").asString(), null, 200);
+        assertThat(opened.get("repositories").size()).isEqualTo(ids.get("repositories").asInt());
+        int fields = 0;
+        for (JsonNode r : opened.get("repositories")) fields += r.get("members").size();
+        assertThat(fields).isEqualTo(ids.get("members").size());
+        call("GET", "/api/intel/analysis/duplicate-groups/not-a-group", null, 404);
+        assertThat(call("GET", "/api/intel/analysis/duplicate-groups?q=nothing-like-this", null, 200).get("total").asInt()).isZero();
+
         // The workbench proposes a canonical object for the Java customer.
         String detailsId = customer.at("/source/name").asString().equals("CustomerDetails") ? customer.at("/source/objectId").asString()
                 : customer.at("/target/objectId").asString();

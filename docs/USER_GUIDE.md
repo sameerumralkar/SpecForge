@@ -1239,7 +1239,14 @@ in, its business domain, and whether it is used in requests or responses. A fact
 
 **Duplicate candidates** groups matching fields with a name they could share (written in full words, the one used
 most). Groups never join fields known to differ: if `street` resembles both `line1` and `line2`, `line1` and `line2`
-still stay apart. To declare fields the same yourself, select them in a group and choose **Accept selected as one**.
+still stay apart.
+
+- The groups are a tree: the proposed names come first, a page at a time, with how many fields and repositories each
+  has. Open a name to see its repositories, and a repository to see its fields. Only what you open is loaded.
+- **Find** looks in the proposed names, the field names and the object names. **Across repositories only** keeps the
+  groups that span more than one repository.
+- To declare fields the same yourself, open a group, select the fields (or a whole repository's) and choose **Accept
+  selected as one**. **Draft canonical field** drafts one from the selected fields, or from the whole group.
 
 **Object similarity** compares objects field by field and classifies each pair: *exact duplicate*, *semantically
 equivalent*, *structurally similar* (alike in shape, not in meaning), *partial overlap*, or *related* (one refers to

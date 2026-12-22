@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Link as RouterLink, useNavigate, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Alert, Box, Button, Checkbox, Chip, CircularProgress, Divider, FormControlLabel, Link, List, ListItemButton, ListItemText, MenuItem, Paper,
+  Alert, Box, Button, Checkbox, Chip, CircularProgress, FormControlLabel, Link, List, ListItemButton, ListItemText, MenuItem, Paper,
   Stack, Switch, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
+import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import {
   analysis, analysisKeys, CLASSIFICATION_LABEL, type CandidateFilter, type Classification, type Decision, type DecisionView, type Evidence,
   type FieldSide, type ObjectCandidateDetail, type ObjectCandidateRow, type ObjectSide,
@@ -450,26 +452,29 @@ export function ObjectCandidatePage() {
 
 // ================================================================== duplicates
 
+/**
+ * Duplicate candidates as a tree: proposed names (a page at a time), each opened to its repositories, each opened to its
+ * fields. Only what is opened is loaded; the groups themselves are the stored analysis, worked out once on the server.
+ */
 export function DuplicatesPage() {
   const repos = useRepositoryOptions()
-  const client = useQueryClient()
-  const can = useAccess().can('STANDARDS_REVIEW')
-  const [f, set] = useFilters({ repositoryId: '', crossRepository: false })
+  const [f, set] = useFilters({ repositoryId: '', crossRepository: false, q: '', page: 0, size: 50 })
+  const [find, setFind] = useState(f.q)
+  useEffect(() => {
+    const t = setTimeout(() => { if (find !== f.q) set({ q: find }) }, 300)
+    return () => clearTimeout(t)
+  }, [find]) // eslint-disable-line react-hooks/exhaustive-deps
+  const filter = { repositoryId: f.repositoryId || undefined, crossRepository: f.crossRepository || undefined, q: f.q || undefined, page: f.page, size: f.size }
   // Stored results: kept between visits; refreshed when an analysis or a review decision changes them.
-  const groups = useQuery({ queryKey: analysisKeys.duplicates(f.repositoryId || undefined), queryFn: () => analysis.duplicates(f.repositoryId || undefined),
-    staleTime: 5 * 60_000 })
-  const [selected, setSelected] = useState<Record<string, string[]>>({})
-  const merge = useMutation({
-    mutationFn: ({ ids }: { key: string; ids: string[] }) => analysis.merge(ids),
-    onSuccess: (_, v) => { setSelected((s) => ({ ...s, [v.key]: [] })); client.invalidateQueries({ queryKey: analysisKeys.all }) },
-  })
-  const shown = (groups.data ?? []).filter((g) => !f.crossRepository || g.repositories > 1)
+  const groups = useQuery({ queryKey: analysisKeys.duplicateGroups(filter), queryFn: () => analysis.duplicateGroups(filter), staleTime: 5 * 60_000 })
+  const [open, setOpen] = useState<Record<string, boolean>>({})
   return (
     <>
       <IntelHeader title="Duplicate candidates" actions={<AnalysisBar />}
-        subtitle="Fields that look like one thing, grouped with the name they could share. Groups never join fields known to differ, nor pairs someone rejected." />
+        subtitle="Fields that look like one thing, grouped with the name they could share. Open a name to see its repositories, and a repository to see its fields. Groups never join fields known to differ, nor pairs someone rejected." />
       <Box sx={{ p: 3 }}>
-        <Stack direction="row" spacing={1.5} sx={{ mb: 2, alignItems: 'center' }}>
+        <Stack direction="row" spacing={1.5} sx={{ mb: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+          <TextField size="small" label="Find a name, field or object" value={find} onChange={(e) => setFind(e.target.value)} sx={{ width: 260 }} />
           <TextField select size="small" label="Repository" value={f.repositoryId} onChange={(e) => set({ repositoryId: e.target.value })} sx={{ width: 220 }}
             slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
             <MenuItem value="">All</MenuItem>
@@ -477,41 +482,101 @@ export function DuplicatesPage() {
           </TextField>
           <FormControlLabel control={<Switch checked={f.crossRepository} onChange={(e) => set({ crossRepository: e.target.checked })} />}
             label="Across repositories only" />
+          <Box sx={{ flex: 1 }} />
+          {groups.data && (
+            <Typography variant="body2" color="text.secondary">{groups.data.total} group{groups.data.total === 1 ? '' : 's'}</Typography>
+          )}
         </Stack>
-        <ErrorSummary error={groups.error ?? merge.error} />
-        {groups.data && !shown.length && <Typography variant="body2" color="text.secondary">No duplicate groups.</Typography>}
-        <Stack spacing={2}>
-          {shown.map((g) => {
-            const key = g.proposedCanonicalName + g.members.map((m) => m.fieldId).join()
-            const sel = selected[key] ?? []
-            return (
-              <Paper key={key} variant="outlined" component="section" aria-label={g.proposedCanonicalName}>
-                <Stack direction="row" spacing={1.5} sx={{ px: 2, py: 1.25, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <Typography sx={{ ...mono, fontSize: 15, fontWeight: 600 }}>{g.proposedCanonicalName}</Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {g.members.length} fields in {g.repositories} repositor{g.repositories === 1 ? 'y' : 'ies'} · {g.accepted} accepted, {g.open} to review
-                  </Typography>
-                  <Chip size="small" variant="outlined" label={`weakest link: ${g.weakestConfidence.toLowerCase()}`} />
-                  <Box sx={{ flex: 1 }} />
-                  <DraftFieldButton fieldIds={sel.length ? sel : g.members.map((m) => m.fieldId)}
-                    label={sel.length ? `Draft canonical field from ${sel.length}` : 'Draft canonical field'} />
-                  {can && (
-                    <Tooltip title="Accept the selected fields as one: every pair becomes an accepted mapping">
-                      <span><Button size="small" disabled={sel.length < 2 || merge.isPending} onClick={() => merge.mutate({ key, ids: sel })}>
-                        Accept selected as one ({sel.length})
-                      </Button></span>
-                    </Tooltip>
-                  )}
-                </Stack>
-                <Divider />
-                <Table size="small">
+        <ErrorSummary error={groups.error} />
+        {groups.isLoading && <CircularProgress size={24} />}
+        {groups.data && !groups.data.items.length && <Typography variant="body2" color="text.secondary">No duplicate groups.</Typography>}
+        {!!groups.data?.items.length && (
+          <Paper variant="outlined">
+            <List role="tree" aria-label="Duplicate groups" disablePadding>
+              {groups.data.items.map((g, i) => (
+                <Box key={g.key} component="li" role="treeitem" aria-expanded={!!open[g.key]} aria-label={g.proposedCanonicalName}
+                  sx={{ listStyle: 'none', borderTop: i ? 1 : 0, borderColor: 'divider' }}>
+                  <ListItemButton onClick={() => setOpen((o) => ({ ...o, [g.key]: !o[g.key] }))} sx={{ gap: 1.5, py: 1 }}>
+                    {open[g.key] ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
+                    <Typography sx={{ ...mono, fontSize: 14, fontWeight: 600 }}>{g.proposedCanonicalName}</Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {g.fields} fields in {g.repositories} repositor{g.repositories === 1 ? 'y' : 'ies'} · {g.accepted} accepted, {g.open} to review
+                    </Typography>
+                    <Box sx={{ flex: 1 }} />
+                    <Chip size="small" variant="outlined" label={`weakest link: ${g.weakestConfidence.toLowerCase()}`} />
+                  </ListItemButton>
+                  {open[g.key] && <DuplicateGroupBranch groupKey={g.key} />}
+                </Box>
+              ))}
+            </List>
+            <TablePagination component="div" count={groups.data.total} page={f.page} rowsPerPage={f.size} rowsPerPageOptions={[25, 50, 100]}
+              onPageChange={(_, page) => set({ page })} onRowsPerPageChange={(e) => set({ size: Number(e.target.value), page: 0 })} />
+          </Paper>
+        )}
+      </Box>
+    </>
+  )
+}
+
+/** An opened group: its repositories, each opened to its fields, and what can be done with the fields chosen. */
+function DuplicateGroupBranch({ groupKey }: { groupKey: string }) {
+  const client = useQueryClient()
+  const can = useAccess().can('STANDARDS_REVIEW')
+  const detail = useQuery({ queryKey: analysisKeys.duplicateGroup(groupKey), queryFn: () => analysis.duplicateGroup(groupKey), staleTime: 5 * 60_000 })
+  const [selected, setSelected] = useState<string[]>([])
+  const [openRepo, setOpenRepo] = useState<Record<string, boolean>>({})
+  const merge = useMutation({
+    mutationFn: (ids: string[]) => analysis.merge(ids),
+    onSuccess: () => { setSelected([]); client.invalidateQueries({ queryKey: analysisKeys.all }) },
+  })
+  if (detail.isLoading) return <Box sx={{ pl: 6, py: 1 }}><CircularProgress size={18} /></Box>
+  if (detail.error) return <Box sx={{ pl: 6, pr: 2, pb: 1 }}><ErrorSummary error={detail.error} /></Box>
+  const d = detail.data!
+  const all = d.repositories.flatMap((r) => r.members.map((m) => m.fieldId))
+  // Few repositories: open them all; many: let the reader choose.
+  const isOpen = (id: string) => openRepo[id] ?? d.repositories.length <= 3
+  const toggle = (ids: string[], on: boolean) => setSelected((s) => (on ? [...new Set([...s, ...ids])] : s.filter((x) => !ids.includes(x))))
+  return (
+    <Box sx={{ pl: 5, pr: 2, pb: 1.5 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
+        <DraftFieldButton fieldIds={selected.length ? selected : all}
+          label={selected.length ? `Draft canonical field from ${selected.length}` : 'Draft canonical field'} />
+        {can && (
+          <Tooltip title="Accept the selected fields as one: every pair becomes an accepted mapping">
+            <span><Button size="small" disabled={selected.length < 2 || merge.isPending} onClick={() => merge.mutate(selected)}>
+              Accept selected as one ({selected.length})
+            </Button></span>
+          </Tooltip>
+        )}
+      </Stack>
+      <ErrorSummary error={merge.error} />
+      <List role="group" disablePadding>
+        {d.repositories.map((r) => {
+          const ids = r.members.map((m) => m.fieldId)
+          const chosen = ids.filter((id) => selected.includes(id)).length
+          return (
+            <Box key={r.repositoryId} component="li" role="treeitem" aria-expanded={isOpen(r.repositoryId)} aria-label={r.repositoryName ?? 'repository'}
+              sx={{ listStyle: 'none' }}>
+              <Stack direction="row" sx={{ alignItems: 'center' }}>
+                {can && (
+                  <Checkbox size="small" checked={chosen === ids.length} indeterminate={chosen > 0 && chosen < ids.length}
+                    onChange={(e) => toggle(ids, e.target.checked)} slotProps={{ input: { 'aria-label': `Select every field in ${r.repositoryName}` } }} />
+                )}
+                <ListItemButton dense onClick={() => setOpenRepo((o) => ({ ...o, [r.repositoryId]: !isOpen(r.repositoryId) }))} sx={{ gap: 1, borderRadius: 1 }}>
+                  {isOpen(r.repositoryId) ? <ExpandMoreIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{r.repositoryName ?? '—'}</Typography>
+                  <Typography variant="body2" color="text.secondary">{r.members.length} field{r.members.length === 1 ? '' : 's'}</Typography>
+                </ListItemButton>
+              </Stack>
+              {isOpen(r.repositoryId) && (
+                <Table size="small" aria-label={`Fields in ${r.repositoryName}`} sx={{ ml: can ? 4 : 0, width: 'auto' }}>
                   <TableBody>
-                    {g.members.map((m) => (
-                      <TableRow key={m.fieldId}>
+                    {r.members.map((m) => (
+                      <TableRow key={m.fieldId} role="treeitem">
                         {can && (
                           <TableCell padding="checkbox">
-                            <Checkbox size="small" checked={sel.includes(m.fieldId)} slotProps={{ input: { 'aria-label': `Select ${m.objectName}.${m.name}` } }}
-                              onChange={(e) => setSelected((s) => ({ ...s, [key]: e.target.checked ? [...sel, m.fieldId] : sel.filter((x) => x !== m.fieldId) }))} />
+                            <Checkbox size="small" checked={selected.includes(m.fieldId)} slotProps={{ input: { 'aria-label': `Select ${m.objectName}.${m.name}` } }}
+                              onChange={(e) => toggle([m.fieldId], e.target.checked)} />
                           </TableCell>
                         )}
                         <TableCell><FieldRef side={m} /></TableCell>
@@ -520,12 +585,12 @@ export function DuplicatesPage() {
                     ))}
                   </TableBody>
                 </Table>
-              </Paper>
-            )
-          })}
-        </Stack>
-      </Box>
-    </>
+              )}
+            </Box>
+          )
+        })}
+      </List>
+    </Box>
   )
 }
 

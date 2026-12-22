@@ -14,6 +14,9 @@ public interface RepositoryScans extends JpaRepository<RepositoryScan, UUID> {
 
     List<RepositoryScan> findByStatusIn(List<CodeRepository.Status> statuses);
 
+    @org.springframework.data.jpa.repository.Query("select max(s.finishedAt) from RepositoryScan s")
+    java.time.Instant lastFinished();
+
     List<RepositoryScan> findByFinishedAtAfterAndStatusIn(java.time.Instant after, List<CodeRepository.Status> statuses);
 
     boolean existsByRepositoryIdAndStatusIn(UUID repositoryId, List<CodeRepository.Status> statuses);

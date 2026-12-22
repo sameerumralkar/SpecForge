@@ -12,4 +12,7 @@ public interface FieldMappingCandidates extends JpaRepository<FieldMappingCandid
     List<FieldMappingCandidate> findBySourceFieldIdInOrTargetFieldIdIn(Collection<UUID> a, Collection<UUID> b);
 
     long countByStatus(FieldMappingCandidate.Status status);
+
+    @org.springframework.data.jpa.repository.Query("select max(c.updatedAt) from FieldMappingCandidate c")
+    java.time.Instant lastUpdated();
 }

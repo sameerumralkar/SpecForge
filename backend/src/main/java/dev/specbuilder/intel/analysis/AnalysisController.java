@@ -88,6 +88,22 @@ public class AnalysisController {
         return review.duplicates(repositoryId);
     }
 
+    /** The tree's top level: one page of groups, without their members. */
+    @GetMapping("/duplicate-groups")
+    public ReviewService.PageView<ReviewService.DuplicateSummary> duplicateGroups(@RequestParam(required = false) UUID repositoryId,
+                                                                                 @RequestParam(defaultValue = "false") boolean crossRepository,
+                                                                                 @RequestParam(required = false) String q,
+                                                                                 @RequestParam(defaultValue = "0") int page,
+                                                                                 @RequestParam(defaultValue = "50") int size) {
+        return review.duplicateSummaries(repositoryId, crossRepository, q, page, size);
+    }
+
+    /** One group opened: its fields, by repository. */
+    @GetMapping("/duplicate-groups/{key}")
+    public ReviewService.DuplicateDetail duplicateGroup(@PathVariable String key) {
+        return review.duplicate(key);
+    }
+
     @GetMapping("/workbench/{objectId}")
     public Workbench workbench(@PathVariable UUID objectId) {
         return review.workbench(objectId);

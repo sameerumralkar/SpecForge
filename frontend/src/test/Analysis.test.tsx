@@ -87,7 +87,7 @@ describe('Semantic analysis and review', () => {
     vi.spyOn(analysis, 'status').mockResolvedValue({ latest: RUN, lastSucceeded: RUN, outOfDate: true, scansSince: 2,
       repositories: ['customer-service-java', 'crm-schemas'], runsAfterScans: false })
     const run = vi.spyOn(analysis, 'run')
-    const groups = vi.spyOn(analysis, 'duplicates').mockResolvedValue([])
+    const groups = vi.spyOn(analysis, 'duplicateGroups').mockResolvedValue({ items: [], total: 0, page: 0, size: 50 })
     area('/intel/analysis/duplicates')
     expect(await screen.findByText(/Last analysed .*71 fields compared/)).toBeInTheDocument()
     expect(await screen.findByText(/2 scans since then changed what was found \(customer-service-java, crm-schemas\)/)).toBeInTheDocument()
@@ -121,17 +121,31 @@ describe('Semantic analysis and review', () => {
     expect(screen.getByText(/never merged automatically/)).toBeInTheDocument()
   })
 
-  it('accepts selected duplicates as one', async () => {
+  it('shows duplicates as a tree: names first, opened to repositories and fields, and accepts selected fields as one', async () => {
     const user = userEvent.setup()
-    vi.spyOn(analysis, 'duplicates').mockResolvedValue([{ proposedCanonicalName: 'emailAddress', repositories: 2, weakestConfidence: 'MEDIUM', open: 1, accepted: 0,
-      members: [side('e1', 'emailAddress', 'CustomerDetails', 'java'), side('e2', 'emailAddr', 'CustomerProfile', 'openapi')] }])
+    const page = vi.spyOn(analysis, 'duplicateGroups').mockResolvedValue({ items: [{ key: 'g1', proposedCanonicalName: 'emailAddress', fields: 2,
+      repositories: 2, weakestConfidence: 'MEDIUM', open: 1, accepted: 0 }], total: 1, page: 0, size: 50 })
+    const open = vi.spyOn(analysis, 'duplicateGroup').mockResolvedValue({
+      group: { key: 'g1', proposedCanonicalName: 'emailAddress', fields: 2, repositories: 2, weakestConfidence: 'MEDIUM', open: 1, accepted: 0 },
+      repositories: [
+        { repositoryId: 'java', repositoryName: 'java', members: [side('e1', 'emailAddress', 'CustomerDetails', 'java')] },
+        { repositoryId: 'openapi', repositoryName: 'openapi', members: [side('e2', 'emailAddr', 'CustomerProfile', 'openapi')] },
+      ] })
     const merge = vi.spyOn(analysis, 'merge').mockResolvedValue([])
     area('/intel/analysis/duplicates')
-    const group = await screen.findByRole('region', { name: 'emailAddress' })
-    await user.click(within(group).getByLabelText('Select CustomerDetails.emailAddress'))
+    const tree = await screen.findByRole('tree', { name: 'Duplicate groups' })
+    const group = within(tree).getByRole('treeitem', { name: 'emailAddress' })
+    expect(group).toHaveAttribute('aria-expanded', 'false')
+    // Members load only when the group is opened.
+    expect(open).not.toHaveBeenCalled()
+    await user.click(within(group).getByText('emailAddress'))
+    expect(group).toHaveAttribute('aria-expanded', 'true')
+    expect(open).toHaveBeenCalledWith('g1')
+    await user.click(await within(group).findByLabelText('Select CustomerDetails.emailAddress'))
     await user.click(within(group).getByLabelText('Select CustomerProfile.emailAddr'))
     await user.click(within(group).getByRole('button', { name: /Accept selected as one/ }))
     await waitFor(() => expect(merge).toHaveBeenCalledWith(['e1', 'e2']))
+    expect(page).toHaveBeenCalledWith(expect.objectContaining({ page: 0, size: 50 }))
   })
 
   it('shows the workbench: objects, the comparison, and the recommended canonical object', async () => {

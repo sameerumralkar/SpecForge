@@ -139,7 +139,24 @@ export interface ObjectCandidateDetail {
   decisions: DecisionView[]
 }
 
+/** One line of the duplicates tree: a group without its members. */
+export interface DuplicateSummary {
+  key: string
+  proposedCanonicalName: string
+  fields: number
+  repositories: number
+  weakestConfidence: string
+  open: number
+  accepted: number
+}
+
+export interface DuplicateDetail {
+  group: DuplicateSummary
+  repositories: { repositoryId: string; repositoryName: string | null; members: FieldSide[] }[]
+}
+
 export interface DuplicateGroup {
+  key: string
   proposedCanonicalName: string
   members: FieldSide[]
   repositories: number
@@ -196,6 +213,9 @@ export const analysis = {
   decideObject: (id: string, decision: Decision, comment?: string) =>
     request<ObjectCandidateDetail>('POST', `${base}/object-candidates/${id}/decision`, { decision, comment: comment || null }),
   duplicates: (repositoryId?: string) => request<DuplicateGroup[]>('GET', `${base}/duplicates${query({ repositoryId })}`),
+  duplicateGroups: (f: { repositoryId?: string; crossRepository?: boolean; q?: string; page?: number; size?: number }) =>
+    request<Page<DuplicateSummary>>('GET', `${base}/duplicate-groups${query(f)}`),
+  duplicateGroup: (key: string) => request<DuplicateDetail>('GET', `${base}/duplicate-groups/${encodeURIComponent(key)}`),
   workbench: (objectId: string) => request<Workbench>('GET', `${base}/workbench/${objectId}`),
 }
 
@@ -208,6 +228,8 @@ export const analysisKeys = {
   objectCandidates: (f: CandidateFilter) => ['intel', 'analysis', 'object-candidates', f] as const,
   objectCandidate: (id: string) => ['intel', 'analysis', 'object-candidate', id] as const,
   duplicates: (repositoryId?: string) => ['intel', 'analysis', 'duplicates', repositoryId ?? 'all'] as const,
+  duplicateGroups: (f: object) => ['intel', 'analysis', 'duplicate-groups', f] as const,
+  duplicateGroup: (key: string) => ['intel', 'analysis', 'duplicate-group', key] as const,
   workbench: (objectId: string) => ['intel', 'analysis', 'workbench', objectId] as const,
 }
 
