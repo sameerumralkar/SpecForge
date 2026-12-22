@@ -129,6 +129,13 @@ public class FieldDefinitionService {
             errorCodes.checkIds(projectId, request.errorCodeIds(), "errorCodeIds", errors);
             field.setErrorCodeIds(request.errorCodeIds());
         }
+        if (request.constraintErrorCodeIds() == null) {
+            field.setConstraintErrorCodeIds(target.getField().getConstraintErrorCodeIds());
+        } else {
+            errorCodes.checkIds(projectId, request.constraintErrorCodeIds().values(), "constraintErrorCodeIds", errors);
+            field.setConstraintErrorCodeIds(request.constraintErrorCodeIds());
+        }
+        field.setConstraintErrorCodeIds(PayloadService.applicable(field));
         errors.throwIfAny();
 
         // Look-alikes: another entry with the same type and the same checks, under another name. Plain fields with

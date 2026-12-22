@@ -179,6 +179,51 @@ class GeneratedProjectCompilesTest extends ApiTestSupport {
         compile(p, "sgqr");
     }
 
+    /**
+     * Error code nomenclature (Application code + Repository + Error code): the SGQR example with its APIs in an
+     * application and repository that have error code prefixes, and fields whose basic rules have their own codes, in
+     * both implementation styles. The annotations carry the field rules' codes; failures answer with the full code.
+     */
+    @Test
+    void errorCodesNamedByApplicationAndRepositoryCompile() throws Exception {
+        String tag = Long.toString(System.nanoTime(), 36).toUpperCase().replaceAll("[^A-Z]", "X");
+        String app = "Payments " + tag, repo = "payments/sgqr-" + tag.toLowerCase();
+        String appPrefix = "P" + tag.substring(0, Math.min(5, tag.length())), repoPrefix = "Q" + tag.substring(0, Math.min(5, tag.length()));
+        post("/api/reference-data/application", map("code", app, "errorPrefix", appPrefix)).expect(201);
+        post("/api/reference-data/repositories", map("code", repo, "application", app, "errorPrefix", repoPrefix)).expect(201);
+        ObjectNode example = (ObjectNode) JSON.readTree(Files.readString(Path.of("../examples/sgqr-paynow-payments.specbuilder.json")));
+        for (JsonNode e : example.get("endpoints")) {
+            ((ObjectNode) e).put("application", app);
+            ((ObjectNode) e).put("repository", repo);
+            if (e.get("name").asString().equals("createQrCode")) ((ObjectNode) e).put("implementationStyle", "PROCESSING_ROUTE");
+        }
+        Map<String, Map<String, Map<String, String>>> codes = Map.of(
+                "CreateQrCodeRequest", Map.of("merchantId", Map.of("REQUIRED", "SGQR-1000")),
+                "Merchant", Map.of("name", Map.of("MAX_LENGTH", "SGQR-1004"), "merchantId", Map.of("REQUIRED", "SGQR-1001")),
+                "PaymentRequest", Map.of("qrId", Map.of("REQUIRED", "SGQR-1002")));
+        for (JsonNode pl : example.get("payloads")) {
+            Map<String, Map<String, String>> byField = codes.get(pl.get("name").asString());
+            if (byField == null) continue;
+            for (JsonNode f : pl.get("fields")) {
+                Map<String, String> c = byField.get(f.get("name").asString());
+                if (c != null) ((ObjectNode) f).set("constraintErrorCodes", JSON.valueToTree(c));
+            }
+        }
+        Response imported = post("/api/projects/import", example).expect(201);
+        String p = imported.json().at("/project/id").asString();
+        track(p);
+        String full = appPrefix + "-" + repoPrefix + "-";
+        assertThat(file(p, "/dto/CreateQrCodeRequest.java")).contains("@NotNull(message = \"SGQR-1000\")");
+        assertThat(file(p, "/dto/Merchant.java")).contains("@Size(max = 25, message = \"SGQR-1004\")");
+        assertThat(file(p, "/error/ErrorCatalog.java")).contains("public static java.util.Optional<ErrorCatalog> find(String code)");
+        assertThat(file(p, "/service/PaymentsServiceImpl.java"))
+                .contains("throw $code.get().violationFor(\"" + appPrefix + "-" + repoPrefix + "\");")
+                .contains("\"" + full + "SGQR-2011\"");
+        String spec = get("/api/projects/" + p + "/specs").json().toString();
+        assertThat(spec).contains(full + "SGQR-1002", "baseCode", "x-validation-errors");
+        compile(p, "error-nomenclature");
+    }
+
     /** The SGQR example with record value classes: steps that store into a field make a changed copy. */
     @Test
     void theSgqrExampleCompilesWithRecords() throws Exception {

@@ -130,7 +130,15 @@ public record ProjectExport(String format, Integer version, ProjectData project,
 
     public record FieldData(String name, FieldType type, FieldType itemType, String refPayload, Boolean required,
                             String format, String description, String example, Integer minLength, Integer maxLength,
-                            Double minimum, Double maximum, String pattern, List<String> enumValues, List<String> errorCodes) {
+                            Double minimum, Double maximum, String pattern, List<String> enumValues, List<String> errorCodes,
+                            java.util.Map<dev.specbuilder.domain.FieldConstraint, String> constraintErrorCodes) {
+
+        public FieldData(String name, FieldType type, FieldType itemType, String refPayload, Boolean required,
+                         String format, String description, String example, Integer minLength, Integer maxLength,
+                         Double minimum, Double maximum, String pattern, List<String> enumValues, List<String> errorCodes) {
+            this(name, type, itemType, refPayload, required, format, description, example, minLength, maxLength, minimum, maximum,
+                    pattern, enumValues, errorCodes, null);
+        }
 
         public FieldData(String name, FieldType type, FieldType itemType, String refPayload, Boolean required,
                          String format, String description, String example, Integer minLength, Integer maxLength,

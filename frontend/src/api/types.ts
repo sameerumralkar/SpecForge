@@ -64,6 +64,65 @@ export interface Field {
   enumValues: string[]
   /** Ids of the error codes this field can fail with; the first is the one checks on it use. Left out: kept as they are. */
   errorCodeIds?: string[]
+  /** The error code of each basic validation rule the field has, wherever it is used. Left out: kept as they are. */
+  constraintErrorCodeIds?: Partial<Record<FieldConstraint, string>>
+}
+
+/** A field's basic validation rules, each of which can have its own error code. */
+export type FieldConstraint = 'REQUIRED' | 'MIN_LENGTH' | 'MAX_LENGTH' | 'PATTERN' | 'MINIMUM' | 'MAXIMUM' | 'ALLOWED_VALUES' | 'FORMAT'
+
+/** The rules a field has, in order (a code for a rule it doesn't have is never used). */
+export function fieldConstraints(f: Pick<Field, 'required' | 'minLength' | 'maxLength' | 'pattern' | 'minimum' | 'maximum' | 'enumValues' | 'format'>): FieldConstraint[] {
+  const out: FieldConstraint[] = []
+  if (f.required) out.push('REQUIRED')
+  if (f.minLength != null) out.push('MIN_LENGTH')
+  if (f.maxLength != null) out.push('MAX_LENGTH')
+  if (f.pattern) out.push('PATTERN')
+  if (f.minimum != null) out.push('MINIMUM')
+  if (f.maximum != null) out.push('MAXIMUM')
+  if (f.enumValues?.length) out.push('ALLOWED_VALUES')
+  if (f.format) out.push('FORMAT')
+  return out
+}
+
+export const CONSTRAINT_LABEL: Record<FieldConstraint, string> = {
+  REQUIRED: 'Required', MIN_LENGTH: 'Too short', MAX_LENGTH: 'Too long', PATTERN: 'Pattern', MINIMUM: 'Below minimum', MAXIMUM: 'Above maximum',
+  ALLOWED_VALUES: 'Not an allowed value', FORMAT: 'Format',
+}
+
+/** Codes proposed for a field's rules: one per rule (existing ones kept), and which were created or reused. */
+export interface ErrorCodeProposal {
+  codes: Partial<Record<FieldConstraint, ErrorCode>>
+  created: string[]
+  reused: string[]
+}
+
+/** One line of the error code mapping: an API, a code as it answers with it (Application + Repository + Error code), and why. */
+export interface ErrorCodeMappingRow {
+  endpointId: string
+  endpoint: string
+  method: string
+  path: string | null
+  application: string | null
+  repository: string | null
+  fullCode: string
+  codeId: string
+  code: string
+  message: string
+  status: number
+  category: string
+  source: 'RULE' | 'CHECK' | 'FIELD_CONSTRAINT' | 'FIELD'
+  object: string | null
+  field: string | null
+  constraint: FieldConstraint | null
+  rule: string | null
+  check: number | null
+  detail: string
+}
+
+export interface ErrorCodeMapping {
+  rows: ErrorCodeMappingRow[]
+  problems: string[]
 }
 
 /** OBJECT: a reusable building block in the object inventory. STRUCTURE: a request, response, message or working body. */
@@ -181,7 +240,7 @@ export interface ErrorCodeRequest {
 
 /** Where a code is used. CHECK links (a Validate check that picks the code) are read-only here. */
 export interface ErrorLink {
-  kind: 'FIELD' | 'RULE' | 'CHECK'
+  kind: 'FIELD' | 'RULE' | 'CHECK' | 'CONSTRAINT'
   payloadId?: string | null
   payloadName?: string | null
   field?: string | null
@@ -549,6 +608,8 @@ export interface ReferenceValue {
   usedBy: number
   /** A repository's application (its code), if it belongs to one. */
   application?: string | null
+  /** An application's or repository's short code in front of its APIs' error codes: PAY, SGQR. */
+  errorPrefix?: string | null
 }
 
 export interface ReferenceData {
@@ -567,6 +628,8 @@ export interface ReferenceValueRequest {
   position?: number | null
   /** For a repository: its application's code; empty for none; left out, it stays. */
   application?: string | null
+  /** For an application or repository: its error code prefix; empty for none; left out, it stays. */
+  errorPrefix?: string | null
 }
 
 // ---------------------------------------------------------------- sign-in and access

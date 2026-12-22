@@ -216,8 +216,8 @@ public class LibraryService {
         }
         // The error codes: chosen ones, and every code the fields above fail with.
         LinkedHashSet<UUID> codeIds = new LinkedHashSet<>(selection.codes());
-        objects.forEach(p -> p.getFields().forEach(f -> codeIds.addAll(f.getErrorCodeIds())));
-        fields.forEach(d -> codeIds.addAll(d.getField().getErrorCodeIds()));
+        objects.forEach(p -> p.getFields().forEach(f -> { codeIds.addAll(f.getErrorCodeIds()); codeIds.addAll(f.getConstraintErrorCodeIds().values()); }));
+        fields.forEach(d -> { codeIds.addAll(d.getField().getErrorCodeIds()); codeIds.addAll(d.getField().getConstraintErrorCodeIds().values()); });
 
         // 1. Error codes
         Map<UUID, UUID> codeMap = new HashMap<>();
@@ -301,7 +301,8 @@ public class LibraryService {
             takenFields.add(name.toLowerCase(java.util.Locale.ROOT));
             FieldDto dto = field(d.getField(), Map.of(), codeMap);
             dto = new FieldDto(name, dto.type(), dto.itemType(), null, null, dto.required(), dto.format(), dto.description(), dto.example(),
-                    dto.minLength(), dto.maxLength(), dto.minimum(), dto.maximum(), dto.pattern(), dto.enumValues(), dto.errorCodeIds());
+                    dto.minLength(), dto.maxLength(), dto.minimum(), dto.maximum(), dto.pattern(), dto.enumValues(), dto.errorCodeIds(),
+                    dto.constraintErrorCodeIds());
             UUID copyId = fieldService.create(to.getId(), dto, true).id();
             FieldDefinition copy = fieldDefinitions.findById(copyId).orElseThrow();
             targetFields.add(copy);
@@ -315,7 +316,14 @@ public class LibraryService {
         UUID ref = f.getRefPayload() == null ? null : payloadMap.get(f.getRefPayload().getId());
         return new FieldDto(f.getName(), f.getType(), f.getItemType(), ref, null, f.isRequired(), f.getFormat(), f.getDescription(),
                 f.getExample(), f.getMinLength(), f.getMaxLength(), f.getMinimum(), f.getMaximum(), f.getPattern(),
-                List.copyOf(f.getEnumValues()), f.getErrorCodeIds().stream().map(codeMap::get).filter(Objects::nonNull).toList());
+                List.copyOf(f.getEnumValues()), f.getErrorCodeIds().stream().map(codeMap::get).filter(Objects::nonNull).toList(),
+                mapped(f.getConstraintErrorCodeIds(), codeMap));
+    }
+
+    private static Map<dev.specbuilder.domain.FieldConstraint, UUID> mapped(Map<dev.specbuilder.domain.FieldConstraint, UUID> ids, Map<UUID, UUID> codeMap) {
+        Map<dev.specbuilder.domain.FieldConstraint, UUID> out = new java.util.EnumMap<>(dev.specbuilder.domain.FieldConstraint.class);
+        ids.forEach((k, v) -> { if (codeMap.get(v) != null) out.put(k, codeMap.get(v)); });
+        return out;
     }
 
     /** An object's fields, by name: what makes two objects in different projects the same object. */

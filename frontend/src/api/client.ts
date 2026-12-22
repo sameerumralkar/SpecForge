@@ -3,7 +3,7 @@ import type {
   ReferenceData, ReferenceKind, ReferenceValue, ReferenceValueRequest, Me, SignInMethod, UserSource, FeatureInfo, Role, RoleRequest,
   AppUser, AppUserRequest, AuditEvent, Change, ChangeKind, ItemKind, ProjectVersions, VersionHistoryEntry, Flow, FlowRequest,
   DatabaseDesign, DbDialect, DbTable, DbView, TableDef, ViewDef,
-  CodeView, DiagramsView, ErrorCode, Field, FieldDefinition, ErrorCodeRequest, ErrorLink, GenerationDiff, ImportResult, Rule, RuleChain, RuleRequest, Snapshot, SnapshotKind, SpecsView,
+  CodeView, DiagramsView, ErrorCode, ErrorCodeMapping, ErrorCodeProposal, Field, FieldDefinition, ErrorCodeRequest, ErrorLink, GenerationDiff, ImportResult, Rule, RuleChain, RuleRequest, Snapshot, SnapshotKind, SpecsView,
   EndpointDependencies, CodeLibrariesView, LogsView,
   Capability, CapabilityApi, CapabilityRequest, CapabilityImport, CapabilityImportItem, ImportNode, ReportData, ReportId, CapabilityMap, LibraryView, LibrarySelection, CopyResult,
 } from './types'
@@ -251,6 +251,8 @@ export const api = {
   updateErrorCode: (projectId: string, id: string, body: ErrorCodeRequest, allowDuplicate?: boolean) =>
     request<ErrorCode>('PUT', `${p(projectId)}/error-codes/${id}${dup(allowDuplicate)}`, body),
   deleteErrorCode: (projectId: string, id: string) => request<void>('DELETE', `${p(projectId)}/error-codes/${id}`),
+  proposeErrorCodes: (projectId: string, field: Field) => request<ErrorCodeProposal>('POST', `${p(projectId)}/error-codes/propose`, field),
+  errorCodeMapping: (projectId: string) => request<ErrorCodeMapping>('GET', `${p(projectId)}/error-codes/mapping`),
   setErrorCodeLinks: (projectId: string, id: string, links: ErrorLink[]) =>
     request<ErrorCode>('PUT', `${p(projectId)}/error-codes/${id}/links`, { links }),
 

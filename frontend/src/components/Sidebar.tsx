@@ -1,3 +1,4 @@
+import TableChartOutlinedIcon from '@mui/icons-material/TableChartOutlined'
 import StorageIcon from '@mui/icons-material/Storage'
 import TimelineIcon from '@mui/icons-material/Timeline'
 import { DuplicateCancelled, saveChecked } from '../lib/duplicates'
@@ -53,6 +54,7 @@ const MENU = [
   { label: 'Field inventory', path: 'fields', icon: <ShortTextIcon fontSize="small" /> },
   { label: 'Object inventory', path: 'inventory', icon: <Inventory2OutlinedIcon fontSize="small" /> },
   { label: 'Error codes', path: 'errors', icon: <ReportOutlinedIcon fontSize="small" /> },
+  { label: 'Error code mapping', path: 'error-mapping', icon: <TableChartOutlinedIcon fontSize="small" /> },
   { label: 'API spec', path: 'spec', icon: <DescriptionIcon fontSize="small" /> },
   { label: 'Generated code', path: 'code', icon: <CodeIcon fontSize="small" /> },
   { label: 'Diagrams', path: 'diagrams', icon: <AccountTreeIcon fontSize="small" /> },

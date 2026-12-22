@@ -8,6 +8,7 @@ import AddLinkIcon from '@mui/icons-material/AddLink'
 import DataObjectIcon from '@mui/icons-material/DataObject'
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined'
 import LinkOffIcon from '@mui/icons-material/LinkOff'
+import RuleIcon from '@mui/icons-material/Rule'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../api/client'
 import { keys, useEndpoints, usePayloads } from '../../api/hooks'
@@ -19,7 +20,8 @@ const sameLink = (a: ErrorLink, b: ErrorLink) =>
   a.kind === b.kind && (a.kind === 'FIELD' ? a.payloadId === b.payloadId && a.field === b.field : a.ruleId === b.ruleId)
 
 export const linkIcon = (kind: ErrorLink['kind']) =>
-  kind === 'FIELD' ? <DataObjectIcon fontSize="small" /> : kind === 'RULE' ? <AccountTreeOutlinedIcon fontSize="small" /> : <FactCheckOutlinedIcon fontSize="small" />
+  kind === 'FIELD' ? <DataObjectIcon fontSize="small" /> : kind === 'RULE' ? <AccountTreeOutlinedIcon fontSize="small" />
+    : kind === 'CONSTRAINT' ? <RuleIcon fontSize="small" /> : <FactCheckOutlinedIcon fontSize="small" />
 
 /** Links one error code to payload fields and processing rules; saves them all at once. */
 export function ErrorLinksDialog({ projectId, code, onClose }: { projectId: string; code: ErrorCode | null; onClose: () => void }) {
@@ -41,8 +43,8 @@ function LinksForm({ projectId, code, onClose }: { projectId: string; code: Erro
   const chains = useQueries({
     queries: endpoints.map((e) => ({ queryKey: keys.rules(projectId, e.id), queryFn: () => api.ruleChain(projectId, e.id) })),
   })
-  const [links, setLinks] = useState<ErrorLink[]>(code.links.filter((l) => l.kind !== 'CHECK'))
-  const checks = code.links.filter((l) => l.kind === 'CHECK')
+  const [links, setLinks] = useState<ErrorLink[]>(code.links.filter((l) => l.kind !== 'CHECK' && l.kind !== 'CONSTRAINT'))
+  const checks = code.links.filter((l) => l.kind === 'CHECK' || l.kind === 'CONSTRAINT')
   const [payloadId, setPayloadId] = useState('')
   const [field, setField] = useState('')
   const [endpointId, setEndpointId] = useState('')
@@ -93,8 +95,9 @@ function LinksForm({ projectId, code, onClose }: { projectId: string; code: Erro
           ))}
           {checks.map((l, i) => (
             <ListItem key={'check' + i}>
-              <ListItemIcon sx={{ minWidth: 32 }}>{linkIcon('CHECK')}</ListItemIcon>
-              <ListItemText primary={l.detail} secondary="a Validate check picks this code; change it in the rule"
+              <ListItemIcon sx={{ minWidth: 32 }}>{linkIcon(l.kind)}</ListItemIcon>
+              <ListItemText primary={l.detail} secondary={l.kind === 'CHECK' ? 'a Validate check picks this code; change it in the rule'
+                : 'a basic rule of the field fails with this code; change it on the field'}
                 slotProps={{ primary: { sx: { fontFamily: mono.fontFamily, fontSize: 13 } } }} />
             </ListItem>
           ))}

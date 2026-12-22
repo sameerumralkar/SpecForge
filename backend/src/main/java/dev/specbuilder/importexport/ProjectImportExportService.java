@@ -166,7 +166,26 @@ public class ProjectImportExportService {
     private static FieldData fieldData(FieldDto f, Map<UUID, String> codeNames) {
         return new FieldData(f.name(), f.type(), f.itemType(), f.refPayloadName(), Boolean.TRUE.equals(f.required()),
                 f.format(), f.description(), f.example(), f.minLength(), f.maxLength(), f.minimum(), f.maximum(), f.pattern(),
-                f.enumValues(), codes(f.errorCodeIds(), codeNames));
+                f.enumValues(), codes(f.errorCodeIds(), codeNames), constraintCodes(f.constraintErrorCodeIds(), codeNames));
+    }
+
+    private static Map<dev.specbuilder.domain.FieldConstraint, String> constraintCodes(Map<dev.specbuilder.domain.FieldConstraint, UUID> ids,
+                                                                                    Map<UUID, String> codeNames) {
+        if (ids == null || ids.isEmpty()) return null;
+        Map<dev.specbuilder.domain.FieldConstraint, String> out = new java.util.EnumMap<>(dev.specbuilder.domain.FieldConstraint.class);
+        ids.forEach((k, v) -> { if (codeNames.get(v) != null) out.put(k, codeNames.get(v)); });
+        return out.isEmpty() ? null : out;
+    }
+
+    private Map<dev.specbuilder.domain.FieldConstraint, UUID> constraintRefs(Map<String, UUID> codeIds, Map<dev.specbuilder.domain.FieldConstraint, String> codes,
+                                                                          String at) {
+        if (codes == null) return null;
+        Map<dev.specbuilder.domain.FieldConstraint, UUID> out = new java.util.EnumMap<>(dev.specbuilder.domain.FieldConstraint.class);
+        codes.forEach((k, code) -> {
+            List<UUID> ids = codeRefs(codeIds, List.of(code), at + "." + k);
+            if (!ids.isEmpty()) out.put(k, ids.getFirst());
+        });
+        return out;
     }
 
     private static List<String> codes(List<UUID> ids, Map<UUID, String> codeNames) {
@@ -358,7 +377,7 @@ public class ProjectImportExportService {
             List<UUID> fieldCodes = codeRefs(codeIds, f.errorCodes(), at + ".errorCodes");
             FieldDefinitionView created = prefixed(at, () -> fieldDefinitions.create(projectId, new FieldDto(f.name(), f.type(), f.itemType(), null, null, f.required(),
                     f.format(), f.description(), f.example(), f.minLength(), f.maxLength(), f.minimum(), f.maximum(), f.pattern(),
-                    f.enumValues(), fieldCodes)));
+                    f.enumValues(), fieldCodes, constraintRefs(codeIds, f.constraintErrorCodes(), at + ".constraintErrorCodes"))));
             fieldIds.put(created.field().name().toLowerCase(Locale.ROOT), created.id());
         }
         if (data.canonicalFields() != null) {
@@ -390,7 +409,8 @@ public class ProjectImportExportService {
                 FieldData f = fieldData.get(j);
                 fields.add(new FieldDto(f.name(), f.type(), f.itemType(), ref(ids, f.refPayload(), at + ".fields[" + j + "].refPayload"), null,
                         f.required(), f.format(), f.description(), f.example(), f.minLength(), f.maxLength(), f.minimum(), f.maximum(),
-                        f.pattern(), f.enumValues(), codeRefs(codeIds, f.errorCodes(), at + ".fields[" + j + "].errorCodes")));
+                        f.pattern(), f.enumValues(), codeRefs(codeIds, f.errorCodes(), at + ".fields[" + j + "].errorCodes"),
+                        constraintRefs(codeIds, f.constraintErrorCodes(), at + ".fields[" + j + "].constraintErrorCodes")));
             }
             prefixed(at, () -> payloads.update(projectId, ids.get(pd.name()), new PayloadRequest(pd.name(), pd.description(), pd.example(), fields)));
             if (pd.canonical() != null) specReferences.restore(projectId, ids.get(pd.name()), pd.canonical());

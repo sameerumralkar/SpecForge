@@ -162,8 +162,15 @@ public record CodeModel(
     public record Check(String failsWhen, String message, String comment, int status, String code) {
     }
 
-    /** {@code status} and {@code code} (a Java literal or null) are for failures of the bean-validation annotations. */
-    public record ValidateData(List<Check> checks, int status, String beanValidatorUri, String code) {
+    /**
+     * {@code status} and {@code code} (a Java literal or null) are for failures of the bean-validation annotations.
+     * {@code prefix}: the API's error code prefix (a Java literal or null), put in front of a field rule's own code;
+     * {@code catalog}: the project has error codes (an ErrorCatalog is generated).
+     */
+    public record ValidateData(List<Check> checks, int status, String beanValidatorUri, String code, String prefix, boolean catalog) {
+        public ValidateData(List<Check> checks, int status, String beanValidatorUri, String code) {
+            this(checks, status, beanValidatorUri, code, "null", false);
+        }
     }
 
     public record TransformData(String mapperMethod) {

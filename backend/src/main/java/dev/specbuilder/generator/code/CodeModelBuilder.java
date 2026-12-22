@@ -1,5 +1,7 @@
 package dev.specbuilder.generator.code;
 
+import dev.specbuilder.domain.FieldConstraint;
+
 import dev.specbuilder.domain.*;
 import dev.specbuilder.domain.rule.*;
 import dev.specbuilder.generator.Problem;
@@ -76,8 +78,9 @@ final class CodeModelBuilder {
                 .or(() -> firstCode(r.errorCodes()));
     }
 
-    private static String codeLiteral(Optional<ErrorCodeSnapshot> code) {
-        return code.map(c -> Names.literal(c.code())).orElse("null");
+    /** The code as this API answers with it (Application code + Repository + Error code), as a Java literal. */
+    private static String codeLiteral(EndpointSnapshot e, Optional<ErrorCodeSnapshot> code) {
+        return code.map(c -> Names.literal(e.fullCode(c.code()))).orElse("null");
     }
 
     List<Problem> problems() {
@@ -254,19 +257,40 @@ final class CodeModelBuilder {
         return (anns.isEmpty() ? "" : String.join(" ", anns) + " ") + scalarType(f.itemType());
     }
 
+    /**
+     * {@code , message = "E1001"}: a field rule with its own error code reports that code as its message, so a failed
+     * check answers with the code (and the API's prefix in front); empty when the rule has no code.
+     */
+    private static String codeMessage(FieldSnapshot f, FieldConstraint c) {
+        return f.constraintCode(c).map(code -> "message = " + Names.literal(code)).orElse("");
+    }
+
+    private static String args(String... parts) {
+        String joined = Arrays.stream(parts).filter(p -> p != null && !p.isEmpty()).collect(Collectors.joining(", "));
+        return joined.isEmpty() ? "" : "(" + joined + ")";
+    }
+
     private List<String> annotations(FieldSnapshot f) {
         List<String> anns = new ArrayList<>();
         if (f.required()) {
-            anns.add("@NotNull");
+            anns.add("@NotNull" + args(codeMessage(f, FieldConstraint.REQUIRED)));
         }
         if (f.type() == FieldType.OBJECT) {
             anns.add("@Valid");
         }
         if ((f.type() == FieldType.STRING || f.type() == FieldType.ARRAY) && (f.minLength() != null || f.maxLength() != null)) {
-            List<String> args = new ArrayList<>();
-            if (f.minLength() != null) args.add("min = " + f.minLength());
-            if (f.maxLength() != null) args.add("max = " + f.maxLength());
-            anns.add("@Size(" + String.join(", ", args) + ")");
+            String minCode = codeMessage(f, FieldConstraint.MIN_LENGTH), maxCode = codeMessage(f, FieldConstraint.MAX_LENGTH);
+            if (minCode.equals(maxCode) || f.minLength() == null || f.maxLength() == null) {
+                List<String> a = new ArrayList<>();
+                if (f.minLength() != null) a.add("min = " + f.minLength());
+                if (f.maxLength() != null) a.add("max = " + f.maxLength());
+                String code = f.minLength() != null ? minCode : maxCode;
+                anns.add("@Size" + args(String.join(", ", a), code));
+            } else {
+                // Each limit with its own code: two annotations.
+                anns.add("@Size" + args("min = " + f.minLength(), minCode));
+                anns.add("@Size" + args("max = " + f.maxLength(), maxCode));
+            }
         }
         if (f.type() != FieldType.ARRAY) {
             anns.addAll(valueAnnotations(f, f.type()));
@@ -278,25 +302,26 @@ final class CodeModelBuilder {
         List<String> anns = new ArrayList<>();
         if (type == FieldType.STRING) {
             if (f.pattern() != null) {
-                anns.add("@Pattern(regexp = " + Names.literal(f.pattern()) + ")");
+                anns.add("@Pattern" + args("regexp = " + Names.literal(f.pattern()), codeMessage(f, FieldConstraint.PATTERN)));
             }
             if (!f.enumValues().isEmpty()) {
                 String alternatives = f.enumValues().stream().map(v -> v.replaceAll("[\\\\^$.|?*+()\\[\\]{}]", "\\\\$0"))
                         .collect(Collectors.joining("|"));
-                anns.add("@Pattern(regexp = " + Names.literal(alternatives) + ", message = "
-                        + Names.literal("must be one of " + String.join(", ", f.enumValues())) + ")");
+                String code = codeMessage(f, FieldConstraint.ALLOWED_VALUES);
+                anns.add("@Pattern(regexp = " + Names.literal(alternatives) + ", "
+                        + (code.isEmpty() ? "message = " + Names.literal("must be one of " + String.join(", ", f.enumValues())) : code) + ")");
             }
             if ("email".equalsIgnoreCase(f.format())) {
-                anns.add("@Email");
+                anns.add("@Email" + args(codeMessage(f, FieldConstraint.FORMAT)));
             }
         }
         if (type == FieldType.INTEGER || type == FieldType.LONG) {
-            if (f.minimum() != null) anns.add("@Min(" + (long) Math.ceil(f.minimum()) + "L)");
-            if (f.maximum() != null) anns.add("@Max(" + (long) Math.floor(f.maximum()) + "L)");
+            if (f.minimum() != null) anns.add("@Min" + args("value = " + (long) Math.ceil(f.minimum()) + "L", codeMessage(f, FieldConstraint.MINIMUM)));
+            if (f.maximum() != null) anns.add("@Max" + args("value = " + (long) Math.floor(f.maximum()) + "L", codeMessage(f, FieldConstraint.MAXIMUM)));
         }
         if (type == FieldType.NUMBER || type == FieldType.DECIMAL) {
-            if (f.minimum() != null) anns.add("@DecimalMin(" + Names.literal(plain(f.minimum())) + ")");
-            if (f.maximum() != null) anns.add("@DecimalMax(" + Names.literal(plain(f.maximum())) + ")");
+            if (f.minimum() != null) anns.add("@DecimalMin" + args("value = " + Names.literal(plain(f.minimum())), codeMessage(f, FieldConstraint.MINIMUM)));
+            if (f.maximum() != null) anns.add("@DecimalMax" + args("value = " + Names.literal(plain(f.maximum())), codeMessage(f, FieldConstraint.MAXIMUM)));
         }
         return anns;
     }
@@ -722,7 +747,7 @@ final class CodeModelBuilder {
             int status = h.fallback().httpStatus() != null ? h.fallback().httpStatus() : code.map(ErrorCodeSnapshot::status).orElse(503);
             String message = h.fallback().message() != null ? h.fallback().message()
                     : code.map(ErrorCodeSnapshot::message).orElse("The request could not be completed");
-            body.append("throw new RuleViolationException(").append(status).append(", ").append(codeLiteral(code)).append(", ")
+            body.append("throw new RuleViolationException(").append(status).append(", ").append(codeLiteral(ctx.e(), code)).append(", ")
                     .append(Names.literal(message)).append("); }");
         } else {
             body.append("return ").append(defaultValue).append("; }");
@@ -773,9 +798,10 @@ final class CodeModelBuilder {
         }
         return switch (r.config()) {
             case ValidateConfig v -> new Step("VALIDATE", r.name(), withCodes(summary, r), method, signature, args, inType, inType, condition,
-                    new ValidateData(v.checks().stream().map(c -> check(c, scope, r, v.failureStatus())).toList(),
+                    new ValidateData(v.checks().stream().map(c -> check(ctx.e(), c, scope, r, v.failureStatus())).toList(),
                             firstCode(r.errorCodes()).map(ErrorCodeSnapshot::status).orElse(v.failureStatus()),
-                            "bean-validator:" + ctx.e().name() + "-" + method, codeLiteral(firstCode(r.errorCodes()))));
+                            "bean-validator:" + ctx.e().name() + "-" + method, codeLiteral(ctx.e(), firstCode(r.errorCodes())),
+                            ctx.e().errorPrefix() == null ? "null" : Names.literal(ctx.e().errorPrefix()), !project.errorCodes().isEmpty()));
             case TransformConfig t -> transform(ctx, r, t, method, signature, inType, summary, condition);
             case EnrichConfig en -> enrich(ctx, r, en, method, signature, inType, summary, condition, scope, sub);
             case ConditionalRouteConfig c -> conditional(ctx, r, c, method, signature, inType, summary, condition, scope);
@@ -792,7 +818,7 @@ final class CodeModelBuilder {
         return codes.isEmpty() ? summary : summary + " Fails with " + String.join(", ", codes) + ".";
     }
 
-    private Check check(ValidateConfig.Check c, JavaExpressions.Scope scope, RuleSnapshot r, int ruleStatus) {
+    private Check check(EndpointSnapshot e, ValidateConfig.Check c, JavaExpressions.Scope scope, RuleSnapshot r, int ruleStatus) {
         String v = c.value();
         String failsWhen = switch (c.kind()) {
             case REQUIRED -> java.anyValue(c.field(), scope, x -> x + " == null");
@@ -816,7 +842,7 @@ final class CodeModelBuilder {
             case CUSTOM -> c.field() + " must satisfy " + v;
         };
         return new Check(failsWhen, Names.literal(message), c.kind() + " " + c.field() + (v == null ? "" : " " + v)
-                + code.map(x -> " → " + x.code()).orElse(""), code.map(ErrorCodeSnapshot::status).orElse(ruleStatus), codeLiteral(code));
+                + code.map(x -> " → " + e.fullCode(x.code())).orElse(""), code.map(ErrorCodeSnapshot::status).orElse(ruleStatus), codeLiteral(e, code));
     }
 
     private Step transform(EndpointContext ctx, RuleSnapshot r, TransformConfig t, String method, String signature,

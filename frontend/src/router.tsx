@@ -1,3 +1,4 @@
+import { ErrorMappingPage } from './pages/ErrorMappingPage'
 import { createBrowserRouter } from 'react-router'
 import { AppShell } from './components/AppShell'
 import { HomePage } from './pages/HomePage'
@@ -84,6 +85,7 @@ export const routes = [
           { path: 'payloads/:payloadId', element: <PayloadPage /> },
           { path: 'inventory', element: <InventoryPage /> },
           { path: 'errors', element: <ErrorCodesPage /> },
+          { path: 'error-mapping', element: <ErrorMappingPage /> },
           { path: 'fields', element: <FieldInventoryPage /> },
           { path: 'capabilities', element: <CapabilitiesPage /> },
           { path: 'flows/:flowId?', element: <FlowsPage /> },

@@ -28,12 +28,18 @@ public class ReferenceDataService {
 
     private static final Pattern CODE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,39}");
     /** Applications and repositories: longer, and a repository may be "project/repo". */
+    /** An error code prefix: PAY, SGQR, CRM2. */
+    private static final Pattern PREFIX = Pattern.compile("[A-Z][A-Z0-9]{1,9}");
     private static final Pattern LONG_CODE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_./ -]{0,99}");
 
     /** One value, with how many capabilities (in every project) hold it. */
     /** {@code application}: a repository's application (its code), if it belongs to one. */
+    /** {@code errorPrefix}: an application's or repository's short code in front of its APIs' error codes (PAY, SGQR). */
     public record ValueView(UUID id, ReferenceKind kind, String code, String label, int position, boolean active, long usedBy,
-                            String application) {
+                            String application, String errorPrefix) {
+        public ValueView(UUID id, ReferenceKind kind, String code, String label, int position, boolean active, long usedBy, String application) {
+            this(id, kind, code, label, position, active, usedBy, application, null);
+        }
     }
 
     public record ReferenceData(List<ValueView> channels, List<ValueView> segments, List<ValueView> entities,
@@ -42,9 +48,14 @@ public class ReferenceDataService {
 
     /** {@code active} and {@code position} may be left out: a new value is active and goes last; a changed one keeps them. */
     /** {@code application}: for a repository, the application it belongs to (left out: kept; empty: none). */
-    public record ValueRequest(String code, String label, Boolean active, Integer position, String application) {
+    /** {@code errorPrefix}: for an application or repository (left out: kept; empty: none). */
+    public record ValueRequest(String code, String label, Boolean active, Integer position, String application, String errorPrefix) {
         public ValueRequest(String code, String label, Boolean active, Integer position) {
-            this(code, label, active, position, null);
+            this(code, label, active, position, null, null);
+        }
+
+        public ValueRequest(String code, String label, Boolean active, Integer position, String application) {
+            this(code, label, active, position, application, null);
         }
 
     }
@@ -73,7 +84,7 @@ public class ReferenceDataService {
         Map<String, Long> use = use(kind);
         return values.findByKindOrderByPositionAscCodeAsc(kind).stream()
                 .map(v -> new ValueView(v.getId(), v.getKind(), v.getCode(), v.getLabel(), v.getPosition(), v.isActive(),
-                        use.getOrDefault(v.getCode(), 0L), v.getParentCode()))
+                        use.getOrDefault(v.getCode(), 0L), v.getParentCode(), v.getErrorPrefix()))
                 .toList();
     }
 
@@ -107,7 +118,8 @@ public class ReferenceDataService {
         }
         renumber(kind, v);
         audit("REFERENCE_VALUE_CHANGED", kind, v.getCode(), (before.equals(v.getCode()) ? "" : "renamed from " + before + "; ")
-                + (v.isActive() ? "active" : "retired") + (v.getParentCode() == null ? "" : "; application " + v.getParentCode()));
+                + (v.isActive() ? "active" : "retired") + (v.getParentCode() == null ? "" : "; application " + v.getParentCode())
+                + (v.getErrorPrefix() == null ? "" : "; error code prefix " + v.getErrorPrefix()));
         return view(v);
     }
 
@@ -198,7 +210,24 @@ public class ReferenceDataService {
                 && !request.application().isBlank()) {
             errors.add("application", "only a repository belongs to an application");
         }
+        // The error code prefix: short upper-case letters and digits, unique among applications (or repositories).
+        String prefix = v.getErrorPrefix();
+        if (request != null && request.errorPrefix() != null) {
+            String wanted = ValidationErrors.trimToNull(request.errorPrefix());
+            if (wanted != null && !v.getKind().forEndpoints()) errors.add("errorPrefix", "only applications and repositories have an error code prefix");
+            else if (wanted != null && !PREFIX.matcher(wanted.toUpperCase(Locale.ROOT)).matches()) {
+                errors.add("errorPrefix", "use 2 to 10 letters or digits, starting with a letter, e.g. PAY or SGQR");
+            } else if (wanted != null) {
+                String up = wanted.toUpperCase(Locale.ROOT);
+                all.stream().filter(o -> !o.getId().equals(v.getId()) && up.equals(o.getErrorPrefix())).findFirst()
+                        .ifPresent(o -> errors.add("errorPrefix", o.getCode() + " already uses " + up));
+                prefix = up;
+            } else {
+                prefix = null;
+            }
+        }
         errors.throwIfAny();
+        v.setErrorPrefix(prefix);
         v.setParentCode(parent);
         v.setCode(code);
         v.setLabel(label);
@@ -220,7 +249,7 @@ public class ReferenceDataService {
 
     private ValueView view(ReferenceValue v) {
         return new ValueView(v.getId(), v.getKind(), v.getCode(), v.getLabel(), v.getPosition(), v.isActive(),
-                use(v.getKind()).getOrDefault(v.getCode(), 0L), v.getParentCode());
+                use(v.getKind()).getOrDefault(v.getCode(), 0L), v.getParentCode(), v.getErrorPrefix());
     }
 
     /** The application a repository belongs to (by the repository's code), or null. */

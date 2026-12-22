@@ -1,9 +1,9 @@
 import { VersionChip } from '../components/versions/VersionChip'
 import { LibraryControls, LibraryMark, LibraryNotice } from '../components/library/LibraryControls'
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link as RouterLink, useNavigate, useParams } from 'react-router'
 import {
-  Box, Button, Card, Chip, CircularProgress, IconButton, InputAdornment, Stack, Table, TableBody, TableCell, TableHead,
+  Box, Button, Card, Chip, CircularProgress, IconButton, InputAdornment, Link, Stack, Table, TableBody, TableCell, TableHead,
   TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import { ScreenHelp } from '../components/help/ScreenHelp'
@@ -74,7 +74,8 @@ export function ErrorCodesPage() {
           </Stack>
           <Typography variant="body2" color="text.secondary">
             The errors the APIs can answer with. Link a code to fields (checks on them fail with it) or to processing rules.
-            Generated code returns the code in the problem response; the specs list it as <code>x-error-codes</code>.
+            Generated code returns the code in the problem response; the specs list it as <code>x-error-codes</code>. Each API answers
+            with its application and repository code in front (PAY-SGQR-E1001): see the <Link component={RouterLink} to={`/projects/${projectId}/error-mapping`}>error code mapping</Link>.
           </Typography>
         </Box>
         <TextField size="small" fullWidth={false} sx={{ width: 260, flexShrink: 0 }} placeholder="Find a code, message or link" value={query}

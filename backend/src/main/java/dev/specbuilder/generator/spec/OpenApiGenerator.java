@@ -130,31 +130,31 @@ public class OpenApiGenerator implements Generator {
         List<ErrorCodeSnapshot> codes = errorCodes(e, project);
         Map<String, Object> sorted = responses;
         op.put("responses", sorted);
-        put(op, "x-error-codes", codes.stream().map(OpenApiGenerator::errorCode).toList());
+        // Each code as this API answers with it: Application code + Repository + Error code.
+        put(op, "x-error-codes", codes.stream().map(c -> errorCode(c, e)).toList());
         put(op, "security", e.security().stream().map(s -> Map.<String, Object>of(schemeName(s), List.of())).toList());
         return op;
     }
 
     /**
-     * The codes an operation can answer with: those linked to its rules and checks, then those on the fields of its
-     * request body (and the objects inside it), each once, in that order.
+     * The codes an operation can answer with: those linked to its rules and checks, then those of the fields of its
+     * request body (and the objects inside it): each field's basic validation rules and the codes linked to it; each
+     * once, in that order ({@link ErrorCodeMapping}).
      */
     static List<ErrorCodeSnapshot> errorCodes(EndpointSnapshot e, ProjectSnapshot project) {
-        Set<String> codes = new LinkedHashSet<>();
-        for (RuleSnapshot r : e.rules()) {
-            if (r.errorCodes() != null) codes.addAll(r.errorCodes());
-            if (r.config() instanceof ValidateConfig v) {
-                v.checks().forEach(c -> project.errorCode(c.errorCodeId()).ifPresent(x -> codes.add(x.code())));
-            }
+        return ErrorCodeMapping.codes(e, project);
+    }
+
+    static Map<String, Object> errorCode(ErrorCodeSnapshot c, EndpointSnapshot e) {
+        Map<String, Object> m = errorCode(c);
+        if (!e.fullCode(c.code()).equals(c.code())) {
+            Map<String, Object> full = obj();
+            full.put("code", e.fullCode(c.code()));
+            full.put("baseCode", c.code());
+            m.forEach((k, v) -> { if (!k.equals("code")) full.put(k, v); });
+            return full;
         }
-        String body = e.isRest() ? e.requestPayload() : e.messagePayload();
-        if (body != null) {
-            Map<String, PayloadSnapshot> byName = project.payloadsByName();
-            for (String name : project.reachableFrom(List.of(body))) {
-                byName.get(name).fields().forEach(f -> { if (f.errorCodes() != null) codes.addAll(f.errorCodes()); });
-            }
-        }
-        return codes.stream().map(project::errorCode).flatMap(Optional::stream).toList();
+        return m;
     }
 
     static Map<String, Object> errorCode(ErrorCodeSnapshot c) {

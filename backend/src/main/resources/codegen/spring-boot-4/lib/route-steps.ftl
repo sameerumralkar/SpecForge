@@ -51,7 +51,23 @@
 <#switch s.type>
 <#case "VALIDATE">
 <#if s.inType != "Object">
-            .to("${s.data.beanValidatorUri}")
+            // The field rules (annotations); a failure answers like any rule: with the field rule's own code if it has one.
+            .doTry()
+                .to("${s.data.beanValidatorUri}")
+            .doCatch(org.apache.camel.component.bean.validator.BeanValidationException.class)
+                .process(exchange -> {
+                    var $failure = exchange.getProperty(org.apache.camel.Exchange.EXCEPTION_CAUGHT,
+                            org.apache.camel.component.bean.validator.BeanValidationException.class);
+                    var $first = $failure.getConstraintViolations().iterator().next();
+<#if s.data.catalog>
+                    var $code = ErrorCatalog.find($first.getMessage());
+                    if ($code.isPresent()) {
+                        throw $code.get().violationFor(${s.data.prefix});
+                    }
+</#if>
+                    throw new RuleViolationException(${s.data.status}, ${s.data.code}, $first.getPropertyPath() + " " + $first.getMessage());
+                })
+            .end()
 </#if>
             .process(exchange -> {
                 ${body(s.inType)}

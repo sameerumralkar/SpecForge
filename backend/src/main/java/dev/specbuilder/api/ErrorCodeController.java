@@ -17,9 +17,24 @@ import java.util.UUID;
 public class ErrorCodeController {
 
     private final ErrorCodeService codes;
+    private final dev.specbuilder.service.ErrorCodeNomenclatureService nomenclature;
 
-    public ErrorCodeController(ErrorCodeService codes) {
+    public ErrorCodeController(ErrorCodeService codes, dev.specbuilder.service.ErrorCodeNomenclatureService nomenclature) {
         this.codes = codes;
+        this.nomenclature = nomenclature;
+    }
+
+    /** The error code mapping: each API with the full codes (Application + Repository + Error code) it answers with, and why. */
+    @GetMapping("/mapping")
+    public dev.specbuilder.service.ErrorCodeNomenclatureService.Mapping mapping(@PathVariable UUID projectId) {
+        return nomenclature.mapping(projectId);
+    }
+
+    /** Codes for a field's basic validation rules that have none: existing codes with the same message are reused. */
+    @PostMapping("/propose")
+    public dev.specbuilder.service.ErrorCodeNomenclatureService.Proposal propose(@PathVariable UUID projectId,
+                                                                               @RequestBody dev.specbuilder.api.dto.FieldDto field) {
+        return nomenclature.propose(projectId, field);
     }
 
     @GetMapping

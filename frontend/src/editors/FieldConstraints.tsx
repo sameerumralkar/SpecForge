@@ -1,6 +1,13 @@
-import { Autocomplete, Chip, Stack, TextField } from '@mui/material'
-import type { Field, FieldType } from '../api/types'
+import { useState } from 'react'
+import { useParams } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { Autocomplete, Box, Button, Chip, Stack, TextField, Typography } from '@mui/material'
+import AutoFixHighOutlinedIcon from '@mui/icons-material/AutoFixHighOutlined'
+import { api } from '../api/client'
+import { keys } from '../api/hooks'
+import { CONSTRAINT_LABEL, fieldConstraints, type Field, type FieldConstraint, type FieldType } from '../api/types'
 import { ErrorCodePicker } from '../components/errors/ErrorCodes'
+import { ErrorSummary } from '../components/ErrorSummary'
 import { mono } from '../theme'
 
 const NUMERIC: FieldType[] = ['INTEGER', 'LONG', 'NUMBER', 'DECIMAL']
@@ -50,8 +57,79 @@ export function FieldConstraints({ field: f, onChange, err }: {
               error={!!err('enumValues')} helperText={err('enumValues') ?? 'Leave empty to allow any text'} />
           )} />
       )}
+      <ConstraintCodes field={f} onChange={onChange} err={err} />
       <ErrorCodePicker value={f.errorCodeIds ?? []} onChange={(errorCodeIds) => onChange({ errorCodeIds })} error={err('errorCodeIds')}
-        helperText="What callers get when this field is wrong; checks on the field use the first code" />
+        helperText="Further codes this field can fail with (in processing rules); Validate checks on the field use the first" />
     </Stack>
+  )
+}
+
+/**
+ * An error code for each basic rule the field has (required, lengths, pattern, range, allowed values, format). They
+ * apply wherever the field is used; each API answers with its application's and repository's prefix in front.
+ */
+function ConstraintCodes({ field: f, onChange, err }: {
+  field: Field
+  onChange: (patch: Partial<Field>) => void
+  err: (key: string) => string | undefined
+}) {
+  const { projectId } = useParams()
+  const client = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const [note, setNote] = useState<string | null>(null)
+  const rules = fieldConstraints(f)
+  if (!projectId || !rules.length) return null
+  const codes = f.constraintErrorCodeIds ?? {}
+  const missing = rules.filter((r) => !codes[r])
+  const set = (rule: FieldConstraint, id: string | undefined) => {
+    const next = { ...codes }
+    if (id) next[rule] = id
+    else delete next[rule]
+    onChange({ constraintErrorCodeIds: next })
+  }
+  const propose = async () => {
+    setBusy(true)
+    try {
+      const r = await api.proposeErrorCodes(projectId, { ...f, constraintErrorCodeIds: codes })
+      const next = { ...codes }
+      for (const [rule, code] of Object.entries(r.codes)) if (code) next[rule as FieldConstraint] = code.id
+      onChange({ constraintErrorCodeIds: next })
+      await client.invalidateQueries({ queryKey: keys.errorCodes(projectId) })
+      setNote([r.created.length ? `Created ${r.created.join(', ')}` : '', r.reused.length ? `reused ${r.reused.join(', ')}` : '']
+        .filter(Boolean).join('; ') || null)
+      setError(null)
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Box component="section" aria-label="Error code for each rule">
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
+        <Typography variant="subtitle2">Error code for each rule</Typography>
+        <Typography variant="caption" color="text.secondary">used wherever the field is; each API puts its application and repository code in front</Typography>
+        <Box sx={{ flex: 1 }} />
+        {missing.length > 0 && (
+          <Button size="small" startIcon={<AutoFixHighOutlinedIcon />} disabled={busy} onClick={propose}>
+            Propose codes ({missing.length})
+          </Button>
+        )}
+      </Stack>
+      <ErrorSummary error={error} />
+      {note && <Typography variant="caption" color="text.secondary" role="status">{note}</Typography>}
+      <Stack spacing={1}>
+        {rules.map((rule) => (
+          <Stack key={rule} direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+            <Typography variant="body2" sx={{ width: 150, flexShrink: 0 }}>{CONSTRAINT_LABEL[rule]}</Typography>
+            <Box sx={{ flex: 1 }}>
+              <ErrorCodePicker single label={`${CONSTRAINT_LABEL[rule]} code`} value={codes[rule] ? [codes[rule]!] : []}
+                onChange={(ids) => set(rule, ids[0])} error={err(`constraintErrorCodeIds`)} />
+            </Box>
+          </Stack>
+        ))}
+      </Stack>
+    </Box>
   )
 }

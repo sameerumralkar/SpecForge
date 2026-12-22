@@ -10,6 +10,13 @@
             var $violations = validator.validate(current);
             if (!$violations.isEmpty()) {
                 var $first = $violations.iterator().next();
+<#if s.data.catalog>
+                // A field rule with its own error code reports the code: answer with it, this API's prefix in front.
+                var $code = ErrorCatalog.find($first.getMessage());
+                if ($code.isPresent()) {
+                    throw $code.get().violationFor(${s.data.prefix});
+                }
+</#if>
                 throw new RuleViolationException(${s.data.status}, ${s.data.code}, $first.getPropertyPath() + " " + $first.getMessage());
             }
         }

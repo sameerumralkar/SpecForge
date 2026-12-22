@@ -35,7 +35,7 @@ export function ReferenceDataTab() {
 }
 
 /** One admin-maintained list: add, rename (renamed wherever used), reorder, retire, delete when unused. */
-export function ValueList({ kind, title, hint, values, usedBy = 'capabilit', applications }: {
+export function ValueList({ kind, title, hint, values, usedBy = 'capabilit', applications, prefixes }: {
   kind: ReferenceKind
   title: string
   hint: string
@@ -44,7 +44,11 @@ export function ValueList({ kind, title, hint, values, usedBy = 'capabilit', app
   usedBy?: 'capabilit' | 'endpoint'
   /** For repositories: the applications one can belong to (adds an Application column). */
   applications?: ReferenceValue[]
+  /** Applications and repositories: an error code prefix column (Application code + Repository + Error code). */
+  prefixes?: boolean
 }) {
+  const [newPrefix, setNewPrefix] = useState('')
+  const [prefixEdits, setPrefixEdits] = useState<Record<string, string>>({})
   const [newApplication, setNewApplication] = useState('')
   const noun = (n: number) => (usedBy === 'endpoint' ? `endpoint${n === 1 ? '' : 's'}` : `capabilit${n === 1 ? 'y' : 'ies'}`)
   const client = useQueryClient()
@@ -63,7 +67,7 @@ export function ValueList({ kind, title, hint, values, usedBy = 'capabilit', app
       setError(e)
     }
   }
-  const save = (v: ReferenceValue, change: Partial<{ code: string; label: string; active: boolean; position: number; application: string }>) =>
+  const save = (v: ReferenceValue, change: Partial<{ code: string; label: string; active: boolean; position: number; application: string; errorPrefix: string }>) =>
     act(() => api.updateReferenceValue(kind, v.id, { code: v.code, label: v.label, active: v.active, ...change }))
 
   return (
@@ -78,6 +82,13 @@ export function ValueList({ kind, title, hint, values, usedBy = 'capabilit', app
               <TableCell sx={{ width: 160 }}>Code</TableCell>
               <TableCell>Description</TableCell>
               {applications && <TableCell sx={{ width: 200 }}>Application</TableCell>}
+              {prefixes && (
+                <TableCell sx={{ width: 130 }}>
+                  <Tooltip title="Put in front of the error codes of the APIs that belong to it: Application code + Repository + Error code, e.g. PAY-SGQR-E1001">
+                    <span>Error code prefix</span>
+                  </Tooltip>
+                </TableCell>
+              )}
               <TableCell sx={{ width: 110 }}>Can be picked</TableCell>
               <TableCell sx={{ width: 120 }}>Used by</TableCell>
               <TableCell sx={{ width: 150 }} />
@@ -104,6 +115,18 @@ export function ValueList({ kind, title, hint, values, usedBy = 'capabilit', app
                         <MenuItem value=""><em>none</em></MenuItem>
                         {applications.filter((a) => a.active || a.code === v.application).map((a) => <MenuItem key={a.id} value={a.code}>{a.code}</MenuItem>)}
                       </TextField>
+                    </TableCell>
+                  )}
+                  {prefixes && (
+                    <TableCell>
+                      <TextField size="small" value={prefixEdits[v.id] ?? v.errorPrefix ?? ''} placeholder="e.g. PAY"
+                        onChange={(e) => setPrefixEdits({ ...prefixEdits, [v.id]: e.target.value.toUpperCase() })}
+                        onBlur={() => {
+                          const wanted = prefixEdits[v.id]
+                          if (wanted === undefined || wanted === (v.errorPrefix ?? '')) return
+                          save(v, { errorPrefix: wanted }).then(() => setPrefixEdits(({ [v.id]: _, ...rest }) => rest)) // eslint-disable-line @typescript-eslint/no-unused-vars
+                        }}
+                        slotProps={{ htmlInput: { 'aria-label': `${v.code} error code prefix`, maxLength: 10, style: { fontFamily: 'monospace' } } }} />
                     </TableCell>
                   )}
                   <TableCell>
@@ -135,8 +158,9 @@ export function ValueList({ kind, title, hint, values, usedBy = 'capabilit', app
         </Table>
         <Box component="form" sx={{ display: 'flex', gap: 1, mt: 2 }} onSubmit={(e) => {
           e.preventDefault()
-          act(() => api.createReferenceValue(kind, { code: code.trim(), label: label.trim() || null, ...(applications ? { application: newApplication || null } : {}) }))
-            .then(() => { setCode(''); setLabel('') })
+          act(() => api.createReferenceValue(kind, { code: code.trim(), label: label.trim() || null, ...(applications ? { application: newApplication || null } : {}),
+            ...(prefixes && newPrefix.trim() ? { errorPrefix: newPrefix.trim() } : {}) }))
+            .then(() => { setCode(''); setLabel(''); setNewPrefix('') })
         }}>
           <TextField size="small" label={`New ${title.toLowerCase()} code`} value={code} onChange={(e) => setCode(e.target.value)} sx={{ width: 180 }} />
           <TextField size="small" label="Description" value={label} onChange={(e) => setLabel(e.target.value)} sx={{ flex: 1 }} />
@@ -146,6 +170,10 @@ export function ValueList({ kind, title, hint, values, usedBy = 'capabilit', app
               <MenuItem value=""><em>none</em></MenuItem>
               {applications.filter((a) => a.active).map((a) => <MenuItem key={a.id} value={a.code}>{a.code}</MenuItem>)}
             </TextField>
+          )}
+          {prefixes && (
+            <TextField size="small" label="Error code prefix" value={newPrefix} onChange={(e) => setNewPrefix(e.target.value.toUpperCase())} sx={{ width: 150 }}
+              slotProps={{ htmlInput: { maxLength: 10 } }} />
           )}
           <Button type="submit" variant="outlined" disabled={!code.trim()}>Add</Button>
         </Box>

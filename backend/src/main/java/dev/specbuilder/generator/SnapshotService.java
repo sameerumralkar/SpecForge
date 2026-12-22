@@ -27,6 +27,9 @@ public class SnapshotService {
     private dev.specbuilder.repository.DbTableRepository dbTables;
     @org.springframework.beans.factory.annotation.Autowired
     private dev.specbuilder.repository.DbViewRepository dbViews;
+    /** Applications' and repositories' error code prefixes (nomenclature: Application + Repository + Error code). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private dev.specbuilder.repository.ReferenceValueRepository referenceValues;
     private static final tools.jackson.databind.json.JsonMapper DB_JSON = tools.jackson.databind.json.JsonMapper.builder().build();
 
     public SnapshotService(ProjectService projects, PayloadRepository payloads, EndpointRepository endpoints, RuleConfigCodec codec,
@@ -48,6 +51,8 @@ public class SnapshotService {
                 .toList();
         Map<UUID, String> codeOf = new HashMap<>();
         codes.forEach(c -> codeOf.put(c.id(), c.code()));
+        Map<String, String> appPrefixes = prefixes(dev.specbuilder.domain.ReferenceKind.APPLICATION);
+        Map<String, String> repoPrefixes = prefixes(dev.specbuilder.domain.ReferenceKind.REPOSITORY);
         List<PayloadSnapshot> payloadSnapshots = payloads.findByProjectId(projectId).stream()
                 .sorted(Comparator.comparing(Payload::getName))
                 .map(x -> payload(x, codeOf))
@@ -57,7 +62,7 @@ public class SnapshotService {
         all.forEach(e -> byId.put(e.getId(), e));
         List<EndpointSnapshot> endpointSnapshots = all.stream()
                 .sorted(Comparator.comparing(Endpoint::getName))
-                .map(e -> endpoint(e, codeOf, byId))
+                .map(e -> endpoint(e, codeOf, byId, appPrefixes, repoPrefixes))
                 .toList();
         return new ProjectSnapshot(p.getId(), p.getName(), p.getBasePackage(), p.getVersion(), p.getDescription(),
                 p.getDefaultImplementationStyle(), payloadSnapshots, endpointSnapshots, codes,
@@ -92,10 +97,34 @@ public class SnapshotService {
                 p.getFields().stream().map(f -> new FieldSnapshot(f.getName(), f.getType(), f.getItemType(), name(f.getRefPayload()),
                         f.isRequired(), f.getFormat(), f.getDescription(), f.getExample(), f.getMinLength(), f.getMaxLength(),
                         f.getMinimum(), f.getMaximum(), f.getPattern(), List.copyOf(f.getEnumValues()),
-                        codes(f.getErrorCodeIds(), codeOf))).toList());
+                        codes(f.getErrorCodeIds(), codeOf), constraintCodes(f.getConstraintErrorCodeIds(), codeOf))).toList());
     }
 
-    private EndpointSnapshot endpoint(Endpoint e, Map<UUID, String> codeOf, Map<UUID, Endpoint> byId) {
+    private static Map<dev.specbuilder.domain.FieldConstraint, String> constraintCodes(Map<dev.specbuilder.domain.FieldConstraint, UUID> ids,
+                                                                                    Map<UUID, String> codeOf) {
+        Map<dev.specbuilder.domain.FieldConstraint, String> out = new EnumMap<>(dev.specbuilder.domain.FieldConstraint.class);
+        ids.forEach((k, v) -> { if (codeOf.get(v) != null) out.put(k, codeOf.get(v)); });
+        return out;
+    }
+
+    /** "PAY-SGQR": the API's application's and repository's error code prefixes, those that are set; null when neither is. */
+    public static String errorPrefix(String application, String repository, Map<String, String> appPrefixes, Map<String, String> repoPrefixes) {
+        List<String> parts = new ArrayList<>();
+        if (application != null && appPrefixes.get(application) != null) parts.add(appPrefixes.get(application));
+        if (repository != null && repoPrefixes.get(repository) != null) parts.add(repoPrefixes.get(repository));
+        return parts.isEmpty() ? null : String.join("-", parts);
+    }
+
+    /** Error code prefixes by application (or repository) code. */
+    public Map<String, String> prefixes(dev.specbuilder.domain.ReferenceKind kind) {
+        Map<String, String> out = new HashMap<>();
+        if (referenceValues == null) return out;
+        referenceValues.findByKindOrderByPositionAscCodeAsc(kind).forEach(v -> { if (v.getErrorPrefix() != null) out.put(v.getCode(), v.getErrorPrefix()); });
+        return out;
+    }
+
+    private EndpointSnapshot endpoint(Endpoint e, Map<UUID, String> codeOf, Map<UUID, Endpoint> byId, Map<String, String> appPrefixes,
+                                      Map<String, String> repoPrefixes) {
         return new EndpointSnapshot(e.getId(), e.getKind(), e.getName(), e.getSummary(), e.getDescription(), List.copyOf(e.getTags()),
                 e.effectiveImplementationStyle(),
                 e.getParameters().stream().map(x -> new ParameterSnapshot(x.getName(), x.getLocation(), x.getType(), x.isRequired(), x.getDescription())).toList(),
@@ -103,7 +132,8 @@ public class SnapshotService {
                 e.getResponses().stream().map(r -> new ResponseSnapshot(r.getStatusCode(), r.getDescription(), name(r.getPayload()))).toList(),
                 List.copyOf(e.getSecurity()), e.getChannel(), e.getAsyncOperation(), e.getProtocol(), name(e.getMessagePayload()),
                 e.getRules().stream().map(r -> new RuleSnapshot(r.getType(), r.getName(), r.getCondition(), resolve(codec.read(r.getType(), r.getConfig()), byId),
-                        codes(r.getErrorCodeIds(), codeOf))).toList());
+                        codes(r.getErrorCodeIds(), codeOf))).toList(),
+                e.getApplication(), e.getRepository(), errorPrefix(e.getApplication(), e.getRepository(), appPrefixes, repoPrefixes));
     }
 
     /** An enrich step that calls one of the project's APIs gets that API's method, path, request and response objects. */

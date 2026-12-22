@@ -226,6 +226,14 @@ public class PayloadService {
                 errorCodes.checkIds(project.getId(), dto.errorCodeIds(), at + "errorCodeIds", errors);
                 field.setErrorCodeIds(dto.errorCodeIds());
             }
+            if (dto.constraintErrorCodeIds() == null) {
+                PayloadField old = before.get(field.getName());
+                field.setConstraintErrorCodeIds(old == null ? java.util.Map.of() : old.getConstraintErrorCodeIds());
+            } else {
+                errorCodes.checkIds(project.getId(), dto.constraintErrorCodeIds().values(), at + "constraintErrorCodeIds", errors);
+                field.setConstraintErrorCodeIds(dto.constraintErrorCodeIds());
+            }
+            field.setConstraintErrorCodeIds(applicable(field));
             if (field.getName() != null && !seen.add(field.getName().toLowerCase(Locale.ROOT))) {
                 errors.add(at + "name", "another field already has this name (names must differ in more than letter case)");
             }
@@ -374,5 +382,12 @@ public class PayloadService {
             candidate = base + n;
         }
         return candidate;
+    }
+
+    /** A field's constraint codes, only for the rules it has (a code for a rule since taken off is dropped). */
+    static java.util.Map<dev.specbuilder.domain.FieldConstraint, UUID> applicable(PayloadField field) {
+        java.util.Map<dev.specbuilder.domain.FieldConstraint, UUID> out = new java.util.EnumMap<>(dev.specbuilder.domain.FieldConstraint.class);
+        field.getConstraintErrorCodeIds().forEach((k, v) -> { if (k.appliesTo(field)) out.put(k, v); });
+        return out;
     }
 }

@@ -297,7 +297,9 @@ Each is optional: choose **None** to leave it empty.
   - change a code: the new code is changed on every endpoint that has it;
   - reorder values;
   - retire a value: endpoints keep it, but it can't be chosen any more;
-  - delete a value: only if no endpoint uses it.
+  - delete a value: only if no endpoint uses it;
+  - give an application or repository an **Error code prefix**, put in front of its APIs' error codes (see
+    [Manage error codes](#9-manage-error-codes)).
 - **A repository can belong to an application.** In **Administration → Applications and repositories**, set each
   repository's **Application**, when adding it or later. Then, on an endpoint:
   - choosing an application offers its repositories, plus those of no application;
@@ -539,6 +541,43 @@ the rule's first code.
 
 The codes appear in the specs as `x-error-codes`, and in the generated code as an `ErrorCatalog` and in
 every error response: `{"status": 422, "detail": "Insufficient funds", "code": "PAY-010"}`.
+
+**Error code names: Application code + Repository + Error code**
+
+Each API answers with its codes named after where it belongs: its application's error code prefix, its repository's,
+then the code, e.g. `PAY-SGQR-E1001`.
+
+- Admins set the prefixes under **Administration → Applications and repositories**: an **Error code prefix** for each
+  application and repository, 2 to 10 letters or digits starting with a letter (`PAY`, `SGQR`), different for each.
+- The code itself is kept once (`E1001`). The same field rule then has a full code in each API: `PAY-SGQR-E1001`
+  in a payments API, `CRM-CUST-E1001` in a CRM API.
+- An API with no application or repository, or whose application or repository has no prefix, answers with what it
+  has (only the code, if neither). The mapping page lists such APIs.
+
+**An error code for each basic rule of a field**
+
+In a field's constraints (in the field inventory, or on an object's field), **Error code for each rule** has a code
+for each basic rule the field has: **Required**, **Too short**, **Too long**, **Pattern**, **Below minimum**,
+**Above maximum**, **Not an allowed value** and **Format**.
+
+- These codes apply wherever the field is used: in every object and every API that has it.
+- **Propose codes** makes one for each rule that has none, numbered after the project's validation codes
+  (`SGQR-1007` after `SGQR-1006`; `E1001` in a project with none), with a message such as *customerId is required*.
+  A code with the same message is reused rather than made twice.
+- Taking a rule off the field (no maximum length any more) drops its code.
+- Other rules, and the codes they fail with, belong in the API's processing rules: a Validate rule's checks, or codes
+  on any step.
+- In the generated code, each rule's annotation carries its code (`@NotNull(message = "E1001")`). A failure answers
+  with the API's full code and the code's message.
+
+**Error code mapping** (left menu) lists every code each API can answer with, as a full code, and why:
+
+- a field rule (which object, field and rule), a code on a field, a processing rule, or a Validate check;
+- filter by API, by source, or by text, and download the table as CSV;
+- a warning lists the APIs whose codes have no prefix, or only part of one, and why.
+
+The specs show the full code on each operation (`x-error-codes`, with `baseCode`) and each field's rule codes on its
+schema (`x-validation-errors`).
 
 ## 10. Check the API spec
 

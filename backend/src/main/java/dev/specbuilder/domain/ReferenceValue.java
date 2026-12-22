@@ -38,6 +38,13 @@ public class ReferenceValue {
     @Column(length = 200)
     private String label;
 
+    /** An application's or repository's short code, put in front of the error codes of its APIs: PAY, SGQR. */
+    @Column(name = "error_prefix", length = 10)
+    private String errorPrefix;
+
+    public String getErrorPrefix() { return errorPrefix; }
+    public void setErrorPrefix(String errorPrefix) { this.errorPrefix = errorPrefix; }
+
     @Column(nullable = false)
     private int position;
 
