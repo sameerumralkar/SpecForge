@@ -90,10 +90,13 @@ describe('Repository intelligence', () => {
 
     await user.click(within(table).getByRole('button', { name: 'Scan customer-service-java' }))
     await user.click(screen.getByRole('button', { name: 'Full' }))
+    expect(screen.queryByLabelText('User name')).not.toBeInTheDocument()
     await user.type(screen.getByLabelText('Token (optional)'), 'secret-token')
     expect(screen.getByText(/never stored/)).toBeInTheDocument()
+    // With a token, the user name it is sent with (here sign-in is off: empty means x-token-auth).
+    await user.type(screen.getByLabelText('User name'), 'maya.tan')
     await user.click(screen.getByRole('button', { name: 'Start scan' }))
-    expect(scan).toHaveBeenCalledWith('r1', 'FULL', 'secret-token')
+    expect(scan).toHaveBeenCalledWith('r1', 'FULL', 'secret-token', 'maya.tan')
   })
 
   it('adds a repository from a folder on this computer: packs it, uploads it and starts a scan', async () => {

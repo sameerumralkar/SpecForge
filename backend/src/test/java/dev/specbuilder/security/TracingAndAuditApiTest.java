@@ -70,6 +70,20 @@ class TracingAndAuditApiTest {
     }
 
     @Test
+    void aScanTokenGoesWithTheSignedInUsersNameUnlessAnotherIsGiven(CapturedOutput output) {
+        SignedInClient admin = admin();
+        String name = "tokened-" + UUID.randomUUID().toString().substring(0, 6);
+        String repo = admin.post("/api/intel/repositories", Map.of("name", name, "type", "GIT",
+                "location", "https://specforge-test.invalid/acme/" + name + ".git")).expect(201).id();
+        admin.post("/api/intel/repositories/" + repo + "/scans", Map.of("type", "FULL", "token", "not-a-real-token")).expect(202);
+        long until = System.currentTimeMillis() + 20_000;
+        while (System.currentTimeMillis() < until && !output.getOut().contains("a token given with this scan (user name admin)")) {
+            try { Thread.sleep(100); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        }
+        assertThat(output.getOut()).contains("a token given with this scan (user name admin)").doesNotContain("not-a-real-token");
+    }
+
+    @Test
     void everyChangeHasAnAuditRecordOnce() {
         SignedInClient admin = admin();
         String name = "Audited " + UUID.randomUUID().toString().substring(0, 6);

@@ -132,8 +132,9 @@ final class GitDiagnostics {
             return "the proxy wants a user name and password: set -Dhttps.proxyUser and -Dhttps.proxyPassword, or ask for an exception";
         }
         if (all.contains("not authorized") || all.contains("authentication is required") || all.contains("401")) {
-            return "Git refused the credentials. A token given with the scan is sent with the user name x-token-auth (Bitbucket Cloud access "
-                    + "tokens); for Bitbucket Server or Data Center personal tokens, use a server secret with your user name";
+            return "Git refused the credentials. Check the token, and the user name it was sent with (in the log above): a personal access "
+                    + "token on Bitbucket Server or Data Center needs its owner's Bitbucket user name; a Bitbucket Cloud repository, project or "
+                    + "workspace access token needs x-token-auth";
         }
         if (all.contains("403") || all.contains("forbidden")) {
             return "the credentials were accepted but may not read this repository: give the token read access to it";

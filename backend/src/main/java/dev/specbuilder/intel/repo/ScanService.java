@@ -77,7 +77,7 @@ public class ScanService {
     }
 
     /** Queues a scan; {@code token} (for a private Git repository) is used for this scan only and never stored. */
-    public RepositoryScan request(UUID repositoryId, RepositoryScan.Type type, String token, String requestedBy) {
+    public RepositoryScan request(UUID repositoryId, RepositoryScan.Type type, WorkspaceService.GitToken token, String requestedBy) {
         CodeRepository repo = repositories.findById(repositoryId).orElseThrow(() -> new NotFoundException("repository", repositoryId));
         RepositoryScan scan;
         synchronized (this) {
@@ -132,7 +132,7 @@ public class ScanService {
         int files, scanned, unchanged, unsupported, detected, failed, tooLarge;
     }
 
-    void run(UUID scanId, String token) {
+    void run(UUID scanId, WorkspaceService.GitToken token) {
         RepositoryScan scan = scans.findById(scanId).orElse(null);
         if (scan == null) return;
         CodeRepository repo = repositories.findById(scan.getRepositoryId()).orElse(null);

@@ -51,7 +51,15 @@ public class RepositoryService {
     public record CredentialOption(String name, boolean configured) {
     }
 
-    public record ScanRequest(RepositoryScan.Type type, String token) {
+    /**
+     * {@code token}: for a private Git repository, used for this scan only and never stored. {@code username}: the user
+     * name it is sent with; left out, the signed-in user's (x-token-auth with sign-in off).
+     */
+    public record ScanRequest(RepositoryScan.Type type, String token, String username) {
+        public ScanRequest(RepositoryScan.Type type, String token) {
+            this(type, token, null);
+        }
+
     }
 
     private final CodeRepositories repositories;
@@ -144,8 +152,10 @@ public class RepositoryService {
     }
 
     public ScanView scan(UUID repositoryId, ScanRequest request) {
+        String user = request == null ? null : ValidationErrors.trimToNull(request.username());
+        if (user == null && access.properties().isEnabled()) user = access.username();
         RepositoryScan s = scanService.request(repositoryId, request == null ? null : request.type(),
-                request == null ? null : request.token(), access.username());
+                request == null ? null : WorkspaceService.GitToken.of(user, request.token()), access.username());
         return scanView(scans.findById(s.getId()).orElse(s), require(repositoryId).getName());
     }
 

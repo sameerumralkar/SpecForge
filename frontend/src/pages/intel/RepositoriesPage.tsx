@@ -349,11 +349,14 @@ function UploadPicker({ selection, zip, existing, error, onFolder, onZip }: {
 function ScanDialog({ repository, onClose, onStarted }: { repository: Repository; onClose: () => void; onStarted: () => void }) {
   const [type, setType] = useState<ScanType>(repository.scanStatus === 'NEVER' ? 'FULL' : 'INCREMENTAL')
   const [token, setToken] = useState('')
+  // The token goes with the signed-in user's name (a Bitbucket Server or Data Center personal token needs its owner's).
+  const me = useAccess().user?.username ?? ''
+  const [username, setUsername] = useState(me)
   const [error, setError] = useState<unknown>(null)
   useEffect(() => setError(null), [type, token])
   const start = async () => {
     try {
-      await intel.scan(repository.id, type, token)
+      await intel.scan(repository.id, type, token, username)
       onStarted()
       onClose()
     } catch (e) {
@@ -377,6 +380,13 @@ function ScanDialog({ repository, onClose, onStarted }: { repository: Repository
             <TextField label="Token (optional)" type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off"
               helperText={repository.credentialRef ? `Empty: the server secret ${repository.credentialRef}. Used for this scan only, never stored.`
                 : 'For a private repository: an HTTP access token with read access. Used for this scan only, never stored.'} />
+          )}
+          {repository.type === 'GIT' && token && (
+            <TextField label="User name" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off"
+              placeholder="x-token-auth"
+              helperText={(me ? 'Sent with the token: your SpecForge user name, as a Bitbucket Server or Data Center personal token needs. '
+                : 'Sent with the token. Empty: x-token-auth. ')
+                + 'For a Bitbucket Cloud repository, project or workspace access token, use x-token-auth.'} />
           )}
           <ErrorSummary error={error} />
         </Stack>

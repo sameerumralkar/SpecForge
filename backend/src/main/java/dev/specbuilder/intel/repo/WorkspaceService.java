@@ -37,6 +37,25 @@ public class WorkspaceService {
 
     private static final Logger log = LoggerFactory.getLogger(WorkspaceService.class);
 
+    /**
+     * A token given with one scan, and the user name it is sent with: the signed-in SpecForge user (a personal access
+     * token on Bitbucket Server or Data Center goes with its owner's user name) unless another was given; with nobody
+     * signed in, x-token-auth (Bitbucket Cloud's name for repository, project and workspace access tokens).
+     */
+    public record GitToken(String username, String token) {
+        public static final String CLOUD_USER = "x-token-auth";
+
+        public static GitToken of(String username, String token) {
+            if (token == null || token.isBlank()) return null;
+            return new GitToken(username == null || username.isBlank() ? CLOUD_USER : username.trim(), token);
+        }
+
+        @Override
+        public String toString() {
+            return "GitToken[" + username + ", token hidden]";
+        }
+    }
+
     /** Where to read, at which commit (null when the folder isn't a Git checkout) and branch. */
     public record Workspace(Path root, String commitId, String branch) {
     }
@@ -113,7 +132,7 @@ public class WorkspaceService {
         return null;
     }
 
-    public Workspace prepare(CodeRepository repo, String token) throws WorkspaceException {
+    public Workspace prepare(CodeRepository repo, GitToken token) throws WorkspaceException {
         return switch (repo.getType()) {
             case LOCAL -> local(repo);
             case GIT -> git(repo, token);
@@ -151,7 +170,7 @@ public class WorkspaceService {
         return new Workspace(root, commit, branch);
     }
 
-    private Workspace git(CodeRepository repo, String token) throws WorkspaceException {
+    private Workspace git(CodeRepository repo, GitToken token) throws WorkspaceException {
         String url = GitDiagnostics.redact(repo.getLocation());
         String problem = gitUrlProblem(repo.getLocation());
         if (problem != null) {
@@ -222,8 +241,8 @@ public class WorkspaceService {
     }
 
     /** Which credentials a clone uses, never their value. */
-    private String describeCredentials(CodeRepository repo, String token) {
-        if (token != null && !token.isBlank()) return "a token given with this scan (user name x-token-auth)";
+    private String describeCredentials(CodeRepository repo, GitToken token) {
+        if (token != null) return "a token given with this scan (user name " + token.username() + ")";
         if (repo.getCredentialRef() != null) {
             IntelProperties.GitCredential c = properties.getGitCredentials().get(repo.getCredentialRef());
             return "server secret '" + repo.getCredentialRef() + "'" + (c == null ? " (not set)" : " (user name " + c.getUsername() + ")");
@@ -245,8 +264,8 @@ public class WorkspaceService {
         return commit == null ? "no commit" : commit.substring(0, Math.min(12, commit.length()));
     }
 
-    private CredentialsProvider credentials(CodeRepository repo, String token) throws WorkspaceException {
-        if (token != null && !token.isBlank()) return new UsernamePasswordCredentialsProvider("x-token-auth", token);
+    private CredentialsProvider credentials(CodeRepository repo, GitToken token) throws WorkspaceException {
+        if (token != null) return new UsernamePasswordCredentialsProvider(token.username(), token.token());
         if (repo.getCredentialRef() != null) {
             IntelProperties.GitCredential c = properties.getGitCredentials().get(repo.getCredentialRef());
             if (c == null || c.getToken() == null || c.getToken().isBlank()) {

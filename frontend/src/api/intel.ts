@@ -298,8 +298,9 @@ export const intel = {
   /** A zip of the repository's files, replacing the previous upload. */
   upload: (id: string, zip: Blob) => send<UploadResult>(`${base}/repositories/${id}/upload`, zip, 'application/zip'),
   files: (id: string) => request<ArtifactView[]>('GET', `${base}/repositories/${id}/files`),
-  scan: (id: string, type: ScanType, token?: string) =>
-    request<Scan>('POST', `${base}/repositories/${id}/scans`, { type, token: token || null }),
+  /** {@code username}: the user name the token is sent with; left out, the signed-in user's (x-token-auth with sign-in off). */
+  scan: (id: string, type: ScanType, token?: string, username?: string) =>
+    request<Scan>('POST', `${base}/repositories/${id}/scans`, { type, token: token || null, username: (token && username?.trim()) || null }),
   scans: (repositoryId?: string) =>
     request<Scan[]>('GET', repositoryId ? `${base}/repositories/${repositoryId}/scans` : `${base}/scans`),
   scanDetail: (id: string) => request<Scan>('GET', `${base}/scans/${id}`),

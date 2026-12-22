@@ -1183,6 +1183,10 @@ confidential and is never sent anywhere.
   give a **token** when you start a scan, or choose a **server secret**: a token the administrator gave the
   server (`specforge.intel.git-credentials`). Tokens are used for that scan only, and never stored. SSH URLs and
   URLs with a password in them are refused.
+  - A token is sent with a **User name**, which starts as your SpecForge user name: a personal access token on
+    Bitbucket Server or Data Center needs its owner's Bitbucket user name. For a Bitbucket Cloud repository, project
+    or workspace access token, change it to `x-token-auth`. (With sign-in off, an empty user name means
+    `x-token-auth`.) The scan's log says which user name was sent, never the token.
 - **Folder on the server**: a folder SpecForge can read. With sign-in on, only folders under
   `specforge.intel.local-roots` are allowed.
 - **Upload from this computer**: choose a folder (or a `.zip` of one) on your own computer. **Add, upload and scan**

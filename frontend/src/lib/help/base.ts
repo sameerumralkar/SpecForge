@@ -464,6 +464,7 @@ export const BASE_HELP: HelpBundle = {
     'branch': 'The branch to scan; empty for the default branch. Each scan reads its latest commit, and records the commit.',
     'server secret': 'A token for private repositories that the administrator gave the server (specforge.intel.git-credentials). Its value is never shown or stored here.',
     'token (optional)': 'An HTTP access token with read access to the repository, used for this scan only and never stored.',
+    'user name': 'The user name the token is sent with. It starts as your SpecForge user name, which a Bitbucket Server or Data Center personal access token needs (its owner\'s Bitbucket user name). For a Bitbucket Cloud repository, project or workspace access token, use x-token-auth.',
     'business domain (optional)': 'Given to every object this repository defines. Without it, a domain is inferred from package names, and shown as inferred.',
     'only these paths (optional)': 'Glob patterns, one per line, e.g. src/main/**: only files matching one are read.',
     'not these paths (optional)': 'Glob patterns, one per line, e.g. **/generated/**: files matching one are skipped. Build output, dependencies and src/test are always skipped.',

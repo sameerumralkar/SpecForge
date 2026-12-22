@@ -32,7 +32,7 @@ class GitDiagnosticsTest {
 
         assertThat(GitDiagnostics.hint(failure("x", new UnknownHostException("bitbucket.example.com")))).contains("doesn't resolve", "proxyHost");
         assertThat(GitDiagnostics.hint(failure("x", new SocketTimeoutException("Connect timed out")))).contains("timed out", "proxy");
-        assertThat(GitDiagnostics.hint(failure("https://x/y.git: not authorized", null))).contains("x-token-auth", "server secret");
+        assertThat(GitDiagnostics.hint(failure("https://x/y.git: not authorized", null))).contains("x-token-auth", "user name it was sent with");
         assertThat(GitDiagnostics.hint(failure("Remote branch 'develop' not found in upstream origin", null))).contains("branch doesn't exist");
         assertThat(GitDiagnostics.hint(failure("something else entirely", null))).isNull();
     }
