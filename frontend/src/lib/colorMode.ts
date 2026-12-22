@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { useMediaQuery, type PaletteMode } from '@mui/material'
 
-/** Light or dark colours, or whatever this computer is set to (the default). Remembered in this browser. */
+/** Light colours (Linen & Leaf, the default), dark ones, or whatever this computer is set to. Remembered in this browser. */
 export type ColorModeChoice = 'system' | 'light' | 'dark'
 
 const KEY = 'color-mode'
@@ -10,9 +10,9 @@ const listeners = new Set<() => void>()
 function read(): ColorModeChoice {
   try {
     const v = localStorage.getItem(KEY)
-    return v === 'light' || v === 'dark' ? v : 'system'
+    return v === 'dark' || v === 'system' ? v : 'light'
   } catch {
-    return 'system'
+    return 'light'
   }
 }
 
@@ -21,7 +21,7 @@ let choice = read()
 export function setColorMode(value: ColorModeChoice) {
   choice = value
   try {
-    if (value === 'system') localStorage.removeItem(KEY)
+    if (value === 'light') localStorage.removeItem(KEY)
     else localStorage.setItem(KEY, value)
   } catch {
     // private mode: keep it for this page only

@@ -162,7 +162,7 @@ export function AppShell() {
 }
 
 const COLOR_MODES: [ColorModeChoice, string, typeof LightModeOutlinedIcon][] = [
-  ['light', 'Light', LightModeOutlinedIcon],
+  ['light', 'Light (Linen & Leaf)', LightModeOutlinedIcon],
   ['dark', 'Dark', DarkModeOutlinedIcon],
   ['system', 'Match this computer', SettingsBrightnessOutlinedIcon],
 ]

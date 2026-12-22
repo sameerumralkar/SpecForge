@@ -55,17 +55,19 @@ describe('Main menu', () => {
     expect(tips.getAttribute('aria-checked')).not.toBe(before)
   })
 
-  it('chooses light or dark colours under Help, remembered in this browser', async () => {
+  it('chooses light or dark colours under Help, light by default, remembered in this browser', async () => {
     const user = userEvent.setup()
-    setColorMode('system')
+    setColorMode('light')
     shell('/')
     await user.click(screen.getByRole('button', { name: 'Help' }))
     const menu = screen.getByRole('menu', { name: 'Help' })
-    expect(within(menu).getByRole('menuitemradio', { name: 'Match this computer' })).toHaveAttribute('aria-checked', 'true')
+    expect(within(menu).getByRole('menuitemradio', { name: 'Light (Linen & Leaf)' })).toHaveAttribute('aria-checked', 'true')
     await user.click(within(menu).getByRole('menuitemradio', { name: 'Dark' }))
     expect(within(menu).getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
     expect(localStorage.getItem('color-mode')).toBe('dark')
-    setColorMode('system')
+    await user.click(within(menu).getByRole('menuitemradio', { name: 'Match this computer' }))
+    expect(localStorage.getItem('color-mode')).toBe('system')
+    setColorMode('light')
     expect(localStorage.getItem('color-mode')).toBeNull()
   })
 

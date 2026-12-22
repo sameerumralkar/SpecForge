@@ -102,8 +102,9 @@ turned on. See [section 20](#20-sign-in-roles-and-approval).
 - **Field tips:** hover over any field, or tab into it, to see what it is for. For example, hovering over
   **Pattern (regex)** explains that the whole value must match the expression. **Help** (?) → **Field tips** in
   the top bar turns them off and on, and your choice is remembered in this browser.
-- **Light or dark colours:** **Help** (?) → **Colours** offers **Light**, **Dark** and **Match this computer** (the
-  default, which follows your computer's light or dark setting). Your choice is remembered in this browser.
+- **Light or dark colours:** **Help** (?) → **Colours** offers **Light (Linen & Leaf)**, the default, **Dark**, and
+  **Match this computer**, which follows your computer's light or dark setting. Your choice is remembered in this
+  browser.
 
 ## 3. Create a project
 
