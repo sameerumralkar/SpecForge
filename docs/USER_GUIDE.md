@@ -56,7 +56,7 @@ turned on. See [section 20](#20-sign-in-roles-and-approval).
 
 ## 2. A quick tour
 
-- **Home** (click **Spec Builder** at the top left): pick a project, then a quick-access card opens its
+- **Home** (click **SpecForge** at the top left): pick a project, then a quick-access card opens its
   **Capabilities**, **Endpoints**, **Object inventory** or **Field inventory**. Each card shows how much the
   project holds. Home opens on the project you last had open.
 - **Top bar:** four areas, each a short menu. The area you are in is underlined.
@@ -102,6 +102,8 @@ turned on. See [section 20](#20-sign-in-roles-and-approval).
 - **Field tips:** hover over any field, or tab into it, to see what it is for. For example, hovering over
   **Pattern (regex)** explains that the whole value must match the expression. **Help** (?) → **Field tips** in
   the top bar turns them off and on, and your choice is remembered in this browser.
+- **Light or dark colours:** **Help** (?) → **Colours** offers **Light**, **Dark** and **Match this computer** (the
+  default, which follows your computer's light or dark setting). Your choice is remembered in this browser.
 
 ## 3. Create a project
 

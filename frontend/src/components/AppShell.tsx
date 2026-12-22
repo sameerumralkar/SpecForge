@@ -9,9 +9,13 @@ import CheckIcon from '@mui/icons-material/Check'
 import HelpOutlineIcon from '@mui/icons-material/HelpOutlineOutlined'
 import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined'
 import TipsAndUpdatesOutlinedIcon from '@mui/icons-material/TipsAndUpdatesOutlined'
+import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined'
+import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined'
+import SettingsBrightnessOutlinedIcon from '@mui/icons-material/SettingsBrightnessOutlined'
 import { FieldHelpLayer } from './help/FieldHelpLayer'
 import { DuplicateDialogHost } from './DuplicateDialogHost'
 import { setFieldHelpOn, useFieldHelpOn } from './help/fieldHelpStore'
+import { setColorMode, useColorModeChoice, type ColorModeChoice } from '../lib/colorMode'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { PreviewContext } from '../lib/preview'
@@ -113,7 +117,7 @@ export function AppShell() {
         <Toolbar variant="dense" sx={{ gap: 0.5 }}>
           <Typography variant="h6" component="a" href="/" onClick={(e: React.MouseEvent) => { e.preventDefault(); navigate('/') }}
             sx={{ fontSize: 17, fontWeight: 600, whiteSpace: 'nowrap', color: 'inherit', textDecoration: 'none', cursor: 'pointer', mr: 2 }}>
-            Spec Builder
+            Spec<Box component="span" sx={{ color: 'secondary.main' }}>Forge</Box>
           </Typography>
           <Box component="nav" aria-label="Main" sx={{ display: 'flex', gap: 0.5 }}>
             {all.map((s) => {
@@ -157,9 +161,16 @@ export function AppShell() {
   )
 }
 
-/** Help: the user guide, and the field tips (help shown when you hover over or tab into a field). */
+const COLOR_MODES: [ColorModeChoice, string, typeof LightModeOutlinedIcon][] = [
+  ['light', 'Light', LightModeOutlinedIcon],
+  ['dark', 'Dark', DarkModeOutlinedIcon],
+  ['system', 'Match this computer', SettingsBrightnessOutlinedIcon],
+]
+
+/** Help: the user guide, the field tips (help shown when you hover over or tab into a field), and light or dark colours. */
 function HelpMenu() {
   const on = useFieldHelpOn()
+  const colorMode = useColorModeChoice()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   return (
     <>
@@ -178,6 +189,16 @@ function HelpMenu() {
           <ListItemText primary="Field tips" secondary={on ? 'On: hover over any field to see what it is for' : 'Off'} />
           <Switch edge="end" size="small" checked={on} tabIndex={-1} slotProps={{ input: { 'aria-hidden': true } }} />
         </MenuItem>
+        <Divider />
+        <ListSubheader sx={{ lineHeight: '32px' }}>Colours</ListSubheader>
+        {COLOR_MODES.map(([value, label, Icon]) => (
+          <MenuItem key={value} role="menuitemradio" aria-checked={colorMode === value} selected={colorMode === value}
+            onClick={() => setColorMode(value)}>
+            <ListItemIcon><Icon fontSize="small" /></ListItemIcon>
+            <ListItemText primary={label} />
+            {colorMode === value && <CheckIcon fontSize="small" sx={{ ml: 2 }} />}
+          </MenuItem>
+        ))}
       </Menu>
     </>
   )

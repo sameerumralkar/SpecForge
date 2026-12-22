@@ -285,7 +285,7 @@ function Code({ text, from, to, path }: { text: string; from?: number | null; to
           const on = from != null && n >= from && n <= (to ?? from)
           return (
             <Box key={i} ref={on && n === from ? (el: HTMLElement | null) => el?.scrollIntoView({ block: 'center' }) : undefined}
-              sx={{ display: 'flex', bgcolor: on ? 'rgba(25,118,210,0.10)' : undefined }}>
+              sx={{ display: 'flex', bgcolor: on ? 'action.selected' : undefined }}>
               <Box component="span" sx={{ width: 48, textAlign: 'right', pr: 1.5, color: 'text.disabled', userSelect: 'none', flexShrink: 0 }}>{n}</Box>
               <Box component="span" sx={{ whiteSpace: 'pre' }}>{l}</Box>
             </Box>

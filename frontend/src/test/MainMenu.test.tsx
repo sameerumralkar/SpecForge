@@ -3,6 +3,8 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AppShell } from '../components/AppShell'
 import { sectionOf } from '../lib/navigation'
+import { setColorMode } from '../lib/colorMode'
+import { buildTheme } from '../theme'
 import type { LibraryView, Project } from '../api/types'
 import { renderWithProviders } from './render'
 
@@ -51,6 +53,26 @@ describe('Main menu', () => {
     const before = tips.getAttribute('aria-checked')
     await user.click(tips)
     expect(tips.getAttribute('aria-checked')).not.toBe(before)
+  })
+
+  it('chooses light or dark colours under Help, remembered in this browser', async () => {
+    const user = userEvent.setup()
+    setColorMode('system')
+    shell('/')
+    await user.click(screen.getByRole('button', { name: 'Help' }))
+    const menu = screen.getByRole('menu', { name: 'Help' })
+    expect(within(menu).getByRole('menuitemradio', { name: 'Match this computer' })).toHaveAttribute('aria-checked', 'true')
+    await user.click(within(menu).getByRole('menuitemradio', { name: 'Dark' }))
+    expect(within(menu).getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
+    expect(localStorage.getItem('color-mode')).toBe('dark')
+    setColorMode('system')
+    expect(localStorage.getItem('color-mode')).toBeNull()
+  })
+
+  it('has light and dark colour schemes with readable buttons', () => {
+    expect(buildTheme('light').palette.primary.main).toBe('#14532d')
+    expect(buildTheme('dark').palette.mode).toBe('dark')
+    expect(buildTheme('dark').palette.primary.contrastText).toBe('#0f1712')
   })
 
   it('shows Discover only to people who may view repository intelligence', () => {

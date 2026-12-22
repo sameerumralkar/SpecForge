@@ -11,7 +11,7 @@ export const BASE_HELP: HelpBundle = {
           'Project: choose the project the cards open. The page opens on the project you last had open.',
           'Click a card to open that page of the project. Each card shows how much the project holds: capabilities and how many APIs are mapped, endpoints (REST and async), objects, and fields.',
           'With no projects yet: add the Order Service sample, start an empty project, or import OpenAPI/AsyncAPI files or a SpecForge export.',
-          'Spec Builder, at the top left of every page, brings you back here.',
+          'SpecForge, at the top left of every page, brings you back here.',
         ] },
       ],
       tips: ['Error codes, the API spec, generated code and diagrams are in the project\'s left menu.'],

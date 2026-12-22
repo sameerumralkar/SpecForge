@@ -9,6 +9,7 @@ import DownloadIcon from '@mui/icons-material/Download'
 import ErrorIcon from '@mui/icons-material/Error'
 import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutlined'
 import { downloads } from '../api/client'
+import { focusLine } from '../theme'
 import { useSpecs } from '../api/hooks'
 import type { EndpointKind, Problem, SpecView } from '../api/types'
 import { ErrorSummary } from './ErrorSummary'
@@ -71,7 +72,7 @@ export function SpecPanel({ projectId, focus, onClose, tabs = ['openapi', 'async
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', bgcolor: 'background.paper' }} aria-label="Preview">
-      <GlobalStyles styles={{ '.spec-focus-line': { background: 'rgba(57, 73, 171, 0.12)' } }} />
+      <GlobalStyles styles={(t) => ({ '.spec-focus-line': { background: focusLine(t.palette.mode) } })} />
       <Stack direction="row" sx={{ alignItems: 'center', borderBottom: 1, borderColor: 'divider', pl: 1 }}>
         <Tabs value={tab} onChange={(_, t: PreviewTab) => choose(t)} variant="scrollable" scrollButtons="auto"
           sx={{ flex: 1, minHeight: 40, '& .MuiTab-root': { minHeight: 40, minWidth: 0, px: 1.25 } }}>

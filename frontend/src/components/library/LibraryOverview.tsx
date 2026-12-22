@@ -10,6 +10,7 @@ import SchemaOutlinedIcon from '@mui/icons-material/SchemaOutlined'
 import { useQuery } from '@tanstack/react-query'
 import { useLibrary } from '../../api/hooks'
 import { registry, registryKeys } from '../../api/registry'
+import { onPage } from '../../theme'
 
 /** The shared library's front page: what it holds, how projects use it, and how it was made. */
 export function LibraryOverview() {
@@ -45,7 +46,7 @@ export function LibraryOverview() {
           <Card key={c.title} role="listitem" variant="outlined" sx={{ borderRadius: 3, borderTop: 4, borderTopColor: c.colour }}>
             <CardActionArea onClick={() => navigate(c.path)} aria-label={`Open the library's ${c.title.toLowerCase()}`} sx={{ p: 2 }}>
               <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                <Box sx={{ color: c.colour, display: 'flex', '& svg': { fontSize: 30 } }}>{c.icon}</Box>
+                <Box sx={{ color: (t) => onPage(t, c.colour), display: 'flex', '& svg': { fontSize: 30 } }}>{c.icon}</Box>
                 <Box>
                   <Typography sx={{ fontSize: 26, fontWeight: 700, lineHeight: 1.1 }}>{c.count}</Typography>
                   <Typography variant="body2" color="text.secondary">{c.title}</Typography>
@@ -65,7 +66,7 @@ export function LibraryOverview() {
           <Card key={c.title} role="listitem" variant="outlined" sx={{ borderRadius: 3, borderTop: 4, borderTopColor: c.colour }}>
             <CardActionArea onClick={() => navigate(c.path)} aria-label={`Open the ${c.title.toLowerCase()}`} sx={{ p: 2 }}>
               <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                <Box sx={{ color: c.colour, display: 'flex', '& svg': { fontSize: 30 } }}>{c.icon}</Box>
+                <Box sx={{ color: (t) => onPage(t, c.colour), display: 'flex', '& svg': { fontSize: 30 } }}>{c.icon}</Box>
                 <Box>
                   <Typography sx={{ fontSize: 26, fontWeight: 700, lineHeight: 1.1 }}>{c.list ? c.list.length : '…'}</Typography>
                   <Typography variant="body2" color="text.secondary">

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import Editor, { type OnMount } from '@monaco-editor/react'
+import { useTheme } from '@mui/material'
 import { monaco } from '../lib/monacoSetup'
 
 /**
@@ -14,6 +15,8 @@ export default function CodeEditor({ value, onChange, language = 'json', height 
   readOnly?: boolean
   focus?: string
 }) {
+  const mui = useTheme()
+  const dark = mui.palette.mode === 'dark'
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const decorations = useRef<monaco.editor.IEditorDecorationsCollection | null>(null)
 
@@ -28,7 +31,7 @@ export default function CodeEditor({ value, onChange, language = 'json', height 
     editor.revealLineNearTop(Math.max(1, match.range.startLineNumber - 5)) // show the operation header and summary above it
     decorations.current = editor.createDecorationsCollection([{
       range: match.range,
-      options: { isWholeLine: true, className: 'spec-focus-line', overviewRuler: { color: '#3949ab', position: monaco.editor.OverviewRulerLane.Full } },
+      options: { isWholeLine: true, className: 'spec-focus-line', overviewRuler: { color: mui.palette.primary.main, position: monaco.editor.OverviewRulerLane.Full } },
     }])
   }
 
@@ -42,6 +45,7 @@ export default function CodeEditor({ value, onChange, language = 'json', height 
 
   return (
     <Editor
+      theme={dark ? 'vs-dark' : 'light'}
       height={height}
       language={language}
       value={value}

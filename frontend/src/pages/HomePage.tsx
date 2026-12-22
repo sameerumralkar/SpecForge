@@ -17,6 +17,7 @@ import { ProjectDialog } from '../components/ProjectDialog'
 import { ImportDialog } from '../components/ImportDialog'
 import { ErrorSummary } from '../components/ErrorSummary'
 import { lastProject, rememberProject } from '../lib/lastProject'
+import { onPage } from '../theme'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -125,7 +126,7 @@ export function HomePage() {
     <Box sx={{ flex: 1, overflow: 'auto', bgcolor: 'background.default' }}>
       <Box sx={{
         px: 4, pt: 5, pb: 7, color: '#fff',
-        background: 'radial-gradient(circle at 15% 20%, #6366f1 0%, transparent 45%), radial-gradient(circle at 85% 10%, #0ea5e9 0%, transparent 40%), linear-gradient(135deg, #312e81 0%, #1e3a8a 60%, #0f766e 100%)',
+        background: 'radial-gradient(circle at 15% 20%, rgba(212,167,44,0.28) 0%, transparent 45%), radial-gradient(circle at 85% 10%, rgba(74,222,128,0.18) 0%, transparent 40%), linear-gradient(135deg, #10241a 0%, #14532d 60%, #1f6f4a 100%)',
       }}>
         <Box sx={{ maxWidth: 1200, mx: 'auto' }}>
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} sx={{ alignItems: { md: 'flex-end' } }}>
@@ -141,8 +142,8 @@ export function HomePage() {
             <TextField select size="small" fullWidth={false} label="Project" value={project.id}
               onChange={(e) => { setChosen(e.target.value); rememberProject(e.target.value) }}
               sx={{
-                width: 320, flexShrink: 0, bgcolor: 'rgba(255,255,255,0.95)', borderRadius: 1,
-                '& .MuiInputLabel-root': { color: 'text.secondary', bgcolor: 'rgba(255,255,255,0.95)', px: 0.5, borderRadius: 0.5 },
+                width: 320, flexShrink: 0, bgcolor: 'background.paper', borderRadius: 1,
+                '& .MuiInputLabel-root': { color: 'text.secondary', bgcolor: 'background.paper', px: 0.5, borderRadius: 0.5 },
               }}>
               {list.map((p) => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}
             </TextField>
@@ -167,12 +168,12 @@ export function HomePage() {
                     '& svg': { fontSize: 26 },
                   }}>{q.icon}</Box>
                   <Box sx={{ flex: 1 }} />
-                  <ArrowForwardIcon sx={{ color: q.colour, opacity: 0.7 }} />
+                  <ArrowForwardIcon sx={{ color: (t) => onPage(t, q.colour), opacity: 0.7 }} />
                 </Stack>
                 <Typography variant="h6" sx={{ fontWeight: 650 }}>{q.title}</Typography>
                 {row ? (
                   <>
-                    <Typography sx={{ fontSize: 22, fontWeight: 700, color: q.colour, mt: 0.5 }}>{q.count(row)}</Typography>
+                    <Typography sx={{ fontSize: 22, fontWeight: 700, color: (t) => onPage(t, q.colour), mt: 0.5 }}>{q.count(row)}</Typography>
                     <Typography variant="body2" color="text.secondary">{q.detail(row)}</Typography>
                   </>
                 ) : (
