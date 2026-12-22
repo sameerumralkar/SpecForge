@@ -483,7 +483,8 @@ export const BASE_HELP: HelpBundle = {
     'also known as (optional)': 'Other names this field has in the repositories, e.g. custId. Recorded when it is drafted from them.',
     'allowed values (optional)': 'The only values the field may take, separated by commas.',
     // Administration -> Logs
-    'at least': 'The least serious entries to show: ERROR only, WARN and up, INFO and up, or DEBUG (everything; only there while detailed logging is on).',
+    'at least': 'The least serious entries to show: ERROR only, WARN and up, INFO and up, DEBUG (there while logging is Detailed), or TRACE (everything; there while it traces every call).',
+    'logging detail': 'How much SpecForge writes to the log, until the next restart. Normal: changes, errors and slow calls. Detailed: also every read and more detail. Trace every call: also each call into every controller and service, with its arguments (ids and short names only, never content or secrets) and how long it took. Use it to find where a request fails or is slow, then go back to Normal.',
     'containing': 'Show entries containing this text anywhere: a user, a project, an action such as SIGN_IN_FAILED, an error.',
     'request': 'Show one request: every line logged while it ran. Error messages in SpecForge give it as "Reference".',
     'follow': 'Refresh every 5 seconds, to watch what happens.',

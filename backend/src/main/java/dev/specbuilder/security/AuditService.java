@@ -29,11 +29,20 @@ public class AuditService {
         this.access = access;
     }
 
+    /** Set on a request that recorded its own audit event, so the generic change record isn't added as well. */
+    public static final String RECORDED = "specforge.audit.recorded";
+
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(String action, String target, String details) {
         String who = access.username();
         events.save(new AuditEvent(who, action, target, details));
         write(who, action, target, details);
+        markRecorded();
+    }
+
+    private static void markRecorded() {
+        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (attributes != null) attributes.setAttribute(RECORDED, Boolean.TRUE, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
     }
 
     /** For actions before anyone is signed in (a sign-in attempt). */

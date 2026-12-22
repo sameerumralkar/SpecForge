@@ -280,7 +280,7 @@ export const api = {
     Object.entries(filter).forEach(([k, v]) => { if (v !== undefined && v !== '') q.set(k, String(v)) })
     return request<LogsView>('GET', `/api/admin/logs${q.size ? `?${q}` : ''}`)
   },
-  setLogLevel: (level: 'INFO' | 'DEBUG') => request<{ level: string }>('PUT', '/api/admin/logs/level', { level }),
+  setLogLevel: (level: 'INFO' | 'DEBUG' | 'TRACE') => request<{ level: string }>('PUT', '/api/admin/logs/level', { level }),
 
   // ---- what an endpoint depends on, and the libraries of the generated code
   dependencies: (projectId: string, endpointId: string) =>

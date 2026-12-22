@@ -33,10 +33,10 @@ export function LogsTab() {
   })
   useEffect(() => setOpen(null), [level, text, requestId])
 
-  const detail = logs.data?.level === 'DEBUG'
-  const switchDetail = async (on: boolean) => {
+  const detail = (logs.data?.level ?? 'INFO') as 'INFO' | 'DEBUG' | 'TRACE'
+  const switchDetail = async (wanted: 'INFO' | 'DEBUG' | 'TRACE') => {
     try {
-      await api.setLogLevel(on ? 'DEBUG' : 'INFO')
+      await api.setLogLevel(wanted)
       setError(null)
       await client.invalidateQueries({ queryKey: ['admin', 'logs'] })
     } catch (e) {
@@ -48,7 +48,7 @@ export function LogsTab() {
     <Box>
       <Stack direction="row" spacing={1.5} sx={{ mb: 2, alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
         <TextField select size="small" label="At least" value={level} onChange={(e) => setLevel(e.target.value)} sx={{ width: 130 }}>
-          {['DEBUG', 'INFO', 'WARN', 'ERROR'].map((l) => <MenuItem key={l} value={l}>{l}</MenuItem>)}
+          {['TRACE', 'DEBUG', 'INFO', 'WARN', 'ERROR'].map((l) => <MenuItem key={l} value={l}>{l}</MenuItem>)}
         </TextField>
         <TextField size="small" label="Containing" placeholder="a user, a project, an error…" value={text} onChange={(e) => setText(e.target.value)}
           sx={{ width: 280 }} />
@@ -58,9 +58,14 @@ export function LogsTab() {
         <Tooltip title="Refresh"><IconButton aria-label="Refresh" onClick={() => void logs.refetch()}><RefreshIcon /></IconButton></Tooltip>
         <FormControlLabel control={<Switch checked={follow} onChange={(e) => setFollow(e.target.checked)} />} label="Follow" />
         <Box sx={{ flex: 1 }} />
-        <Tooltip describeChild title="Every API call, including reads, and more detail. Back to normal at the next restart.">
-          <FormControlLabel control={<Switch checked={detail} disabled={!logs.data} onChange={(e) => void switchDetail(e.target.checked)} />}
-            label="Detailed logging" />
+        <Tooltip placement="left" title={'Normal: changes, errors and slow calls. Detailed: also every read and more detail. Trace every call: also each '
+          + 'call into every controller and service, with its arguments (ids and short names only) and how long it took. Back to normal at the next restart.'}>
+          <TextField select size="small" label="Logging detail" value={detail} disabled={!logs.data} sx={{ width: 190 }}
+            onChange={(e) => void switchDetail(e.target.value as 'INFO' | 'DEBUG' | 'TRACE')}>
+            <MenuItem value="INFO">Normal</MenuItem>
+            <MenuItem value="DEBUG">Detailed</MenuItem>
+            <MenuItem value="TRACE">Trace every call</MenuItem>
+          </TextField>
         </Tooltip>
         <Button startIcon={<DownloadIcon />} href={downloads.logFile()} disabled={!logs.data?.available}>Download log file</Button>
       </Stack>

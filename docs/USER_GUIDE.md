@@ -942,6 +942,13 @@ log records:
   logging.
 - **Sign-in and administration:** sign-ins, failed sign-ins and lockouts, sign-outs, password changes, users, roles,
   the admin lists and approvals. This is the audit log, written to the log file too.
+- **Every change, audited:** every change made through SpecForge (creating, editing or deleting anything) also gets an
+  audit record, **API_CHANGE**: who, when, the call (`PUT /api/projects/…/payloads/…`) and the operation behind it
+  (`PayloadController.update`). A change that records its own event (a user created, an approval) isn't recorded
+  twice. Reads and refused changes aren't audited. An administrator can turn this off with
+  `specforge.audit.all-changes: false`.
+- **Slow calls:** any controller or service call that takes a second or more is logged, with its name and time
+  (`specforge.trace.slow-ms` changes the threshold).
 - **What each feature did:** code and spec downloads, bundles, imports, capability imports, library copies, database
   design, projects created and deleted, and calls to Bitbucket. Passwords, tokens and request bodies are never logged.
 - **Errors**, with their stack traces.
@@ -955,7 +962,14 @@ first:
   a request id to follow it;
 - click a line to see all of it, such as a stack trace;
 - **Follow** refreshes every 5 seconds;
-- **Detailed logging** also logs every read, and more detail, until SpecForge restarts;
+- **Logging detail** sets how much is logged, until SpecForge restarts:
+  - **Normal:** changes, errors and slow calls;
+  - **Detailed:** also every read, more detail, and every controller or service call that failed, with where;
+  - **Trace every call:** also each call into every controller and service, nested under the call that made it,
+    with its arguments and how long it took. Arguments are shown only as ids, numbers, choices and short names;
+    other text by its length, objects by their type. Passwords, tokens, request bodies and file contents are never
+    logged. Filter on a request id to follow one request through every service it used. Go back to Normal afterwards:
+    tracing writes a lot.
 - **Download log file** gives the current file, to send to whoever supports SpecForge.
 
 ### Four-eyes approval

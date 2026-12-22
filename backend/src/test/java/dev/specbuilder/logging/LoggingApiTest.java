@@ -108,7 +108,7 @@ class LoggingApiTest {
         // Reads are logged now.
         assertThat(json(mvc.perform(get("/api/admin/logs").param("text", "GET /api/projects -> 200")).andReturn()).get("entries").size())
                 .isPositive();
-        assertThat(mvc.perform(put("/api/admin/logs/level").contentType(MediaType.APPLICATION_JSON).content("{\"level\":\"TRACE\"}"))
+        assertThat(mvc.perform(put("/api/admin/logs/level").contentType(MediaType.APPLICATION_JSON).content("{\"level\":\"LOUD\"}"))
                 .andReturn().getResponse().getStatus()).isEqualTo(400);
         assertThat(json(mvc.perform(get("/api/admin/logs").param("text", "LOG_LEVEL_CHANGED")).andReturn()).get("entries").toString())
                 .contains("INFO -> DEBUG");

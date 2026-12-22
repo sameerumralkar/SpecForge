@@ -50,14 +50,18 @@ describe('Administration: logs', () => {
     await waitFor(() => expect(logs).toHaveBeenLastCalledWith(expect.objectContaining({ level: 'WARN', text: 'bob' })))
   })
 
-  it('switches on detailed logging', async () => {
+  it('switches to detailed logging, or to tracing every call', async () => {
     const user = userEvent.setup()
     vi.spyOn(api, 'logs').mockResolvedValue(VIEW)
     const set = vi.spyOn(api, 'setLogLevel').mockResolvedValue({ level: 'DEBUG' })
     page()
     await screen.findByRole('table', { name: 'Log' })
-    await user.click(screen.getByRole('switch', { name: 'Detailed logging' }))
+    await user.click(screen.getByRole('combobox', { name: 'Logging detail' }))
+    await user.click(screen.getByRole('option', { name: 'Detailed' }))
     expect(set).toHaveBeenCalledWith('DEBUG')
+    await user.click(screen.getByRole('combobox', { name: 'Logging detail' }))
+    await user.click(screen.getByRole('option', { name: 'Trace every call' }))
+    expect(set).toHaveBeenCalledWith('TRACE')
   })
 
   it('says when there is no log file', async () => {

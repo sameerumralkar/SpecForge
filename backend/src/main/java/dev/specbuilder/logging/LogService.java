@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 
 /**
  * The application log for admins: the latest entries of the log file, filtered by level, text or request, and the level
- * of detail (INFO, or DEBUG until the next restart).
+ * of detail (INFO, or DEBUG or TRACE until the next restart).
  */
 @Service
 public class LogService {
@@ -30,7 +30,7 @@ public class LogService {
     public record LogEntry(String time, String level, String user, String requestId, String logger, String message) {
     }
 
-    /** {@code available}: there is a log file; {@code level}: SpecForge's level now (INFO or DEBUG). */
+    /** {@code available}: there is a log file; {@code level}: SpecForge's level now (INFO, DEBUG or TRACE). */
     public record LogsView(boolean available, String file, String level, List<LogEntry> entries, boolean more) {
     }
 
@@ -97,16 +97,22 @@ public class LogService {
         return new LogsView(true, file.toString(), level, more ? out.subList(0, max) : out, more);
     }
 
-    /** SpecForge's own level now: INFO or DEBUG. */
+    /**
+     * SpecForge's own level now: INFO (normal), DEBUG (detailed: every read and more detail) or TRACE (also every call
+     * into each controller and service, with its arguments and time: see {@link CallTracing}).
+     */
     public String level() {
         LoggerConfiguration c = logging.getLoggerConfiguration(SPECFORGE);
-        return c == null || c.getEffectiveLevel() == null ? "INFO" : c.getEffectiveLevel().name();
+        String level = c == null || c.getEffectiveLevel() == null ? "INFO" : c.getEffectiveLevel().name();
+        return level.equals("TRACE") || level.equals("DEBUG") ? level : "INFO";
     }
 
-    /** INFO or DEBUG for SpecForge's loggers, until the next restart. */
+    /** INFO, DEBUG or TRACE for SpecForge's loggers, until the next restart. */
     public String setLevel(LevelRequest request) {
         String wanted = request == null || request.level() == null ? "" : request.level().toUpperCase(Locale.ROOT);
-        if (!wanted.equals("INFO") && !wanted.equals("DEBUG")) throw ValidationErrors.single("level", "choose INFO or DEBUG");
+        if (!wanted.equals("INFO") && !wanted.equals("DEBUG") && !wanted.equals("TRACE")) {
+            throw ValidationErrors.single("level", "choose INFO, DEBUG or TRACE");
+        }
         String before = level();
         if (before.equals(wanted)) return before;
         logging.setLogLevel(SPECFORGE, LogLevel.valueOf(wanted));
