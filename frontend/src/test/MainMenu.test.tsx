@@ -70,7 +70,7 @@ describe('Main menu', () => {
   })
 
   it('has light and dark colour schemes with readable buttons', () => {
-    expect(buildTheme('light').palette.primary.main).toBe('#14532d')
+    expect(buildTheme('light').palette.primary.main).toBe('#3a7d44')
     expect(buildTheme('dark').palette.mode).toBe('dark')
     expect(buildTheme('dark').palette.primary.contrastText).toBe('#0f1712')
   })

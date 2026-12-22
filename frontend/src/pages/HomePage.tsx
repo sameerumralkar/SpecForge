@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import {
-  Box, Button, Card, CardActionArea, CircularProgress, MenuItem, Skeleton, Stack, TextField, Typography,
+  Box, Button, Card, CardActionArea, CircularProgress, MenuItem, Skeleton, Stack, TextField, Typography, useTheme,
 } from '@mui/material'
 import ApiIcon from '@mui/icons-material/ApiOutlined'
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
@@ -17,7 +17,7 @@ import { ProjectDialog } from '../components/ProjectDialog'
 import { ImportDialog } from '../components/ImportDialog'
 import { ErrorSummary } from '../components/ErrorSummary'
 import { lastProject, rememberProject } from '../lib/lastProject'
-import { onPage } from '../theme'
+import { hero, onPage } from '../theme'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -63,6 +63,7 @@ export const QUICK_ACCESS: {
  * and Field inventory. It opens on the project you last had open. With no projects yet, it offers to start one.
  */
 export function HomePage() {
+  const theme = useTheme()
   const projects = useProjects()
   const navigate = useNavigate()
   const client = useQueryClient()
@@ -125,15 +126,14 @@ export function HomePage() {
   return (
     <Box sx={{ flex: 1, overflow: 'auto', bgcolor: 'background.default' }}>
       <Box sx={{
-        px: 4, pt: 5, pb: 7, color: '#fff',
-        background: 'radial-gradient(circle at 15% 20%, rgba(212,167,44,0.28) 0%, transparent 45%), radial-gradient(circle at 85% 10%, rgba(74,222,128,0.18) 0%, transparent 40%), linear-gradient(135deg, #10241a 0%, #14532d 60%, #1f6f4a 100%)',
+        px: 4, pt: 5, pb: 7, ...hero(theme.palette.mode),
       }}>
         <Box sx={{ maxWidth: 1200, mx: 'auto' }}>
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} sx={{ alignItems: { md: 'flex-end' } }}>
             <Box sx={{ flex: 1 }}>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 <Typography variant="h4" sx={{ fontWeight: 700 }}>Welcome to SpecForge</Typography>
-                <Box sx={{ '& .MuiIconButton-root': { color: '#fff' } }}><ScreenHelp screen="home" /></Box>
+                <Box sx={{ '& .MuiIconButton-root': { color: 'inherit' } }}><ScreenHelp screen="home" /></Box>
               </Stack>
               <Typography sx={{ opacity: 0.85, mt: 0.5, maxWidth: 640 }}>
                 Design APIs once, and get specs, code and diagrams from them. Jump straight to the part of your project you want to work on.
