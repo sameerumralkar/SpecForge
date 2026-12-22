@@ -1254,6 +1254,8 @@ becomes a draft field copied from the discovered field and the fields it matches
 - A field holding another object becomes a relationship only if that object is already mapped to a canonical object.
   Otherwise the draft tells you to create that one first: nothing is guessed.
 - In **Duplicate candidates**, **Draft canonical field** does the same for a group, or for the fields you select.
+- On a discovered field's page, **Draft canonical field** drafts one from that field alone (not offered for a field
+  the last scan no longer found).
 - What didn't fit (a field defined differently in two places, a list of objects) is listed when the draft opens.
 - Drafting records where everything came from as proposed **mappings**. The discovered definitions are never
   changed.

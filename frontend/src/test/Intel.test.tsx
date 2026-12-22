@@ -6,7 +6,8 @@ import { intel, type ObjectDetail, type Repository, type Scan } from '../api/int
 import { IntelLayout } from '../pages/intel/IntelLayout'
 import { RepositoriesPage } from '../pages/intel/RepositoriesPage'
 import { ScansPage } from '../pages/intel/ScansPage'
-import { DiscoveredObjectPage, DiscoveredObjectsPage } from '../pages/intel/InventoryPages'
+import { DiscoveredFieldPage, DiscoveredObjectPage, DiscoveredObjectsPage } from '../pages/intel/InventoryPages'
+import { registry, type ImportResult } from '../api/registry'
 import { renderWithProviders } from './render'
 
 const REPO: Repository = {
@@ -61,6 +62,8 @@ const area = (path: string) => renderWithProviders(
       <Route path="scans/:scanId?" element={<ScansPage />} />
       <Route path="objects" element={<DiscoveredObjectsPage />} />
       <Route path="objects/:objectId" element={<DiscoveredObjectPage />} />
+      <Route path="fields/:fieldId" element={<DiscoveredFieldPage />} />
+      <Route path="registry/fields/:id" element={<p>Canonical field page</p>} />
     </Route>
   </Routes>, [], path)
 
@@ -181,5 +184,24 @@ describe('Repository intelligence', () => {
     expect(screen.getByText(/lengthMax 12 → 20/)).toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: /Facts/ }))
     expect(screen.getAllByText(/dataClassReason/).length).toBeGreaterThan(0)
+  })
+
+  it('drafts a canonical field from a discovered field, and opens the draft', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(intel, 'field').mockResolvedValue({ field: DETAIL.fields[0], object: DETAIL.object, history: [],
+      lineage: { ...DETAIL.lineage, fieldId: 'f1', fieldName: 'customerId' } })
+    const draft = vi.spyOn(registry, 'fieldFromDiscovered').mockResolvedValue({ detail: { summary: { id: 'cf1' } }, notes: [] } as unknown as ImportResult)
+    area('/intel/fields/f1')
+    await user.click(await screen.findByRole('button', { name: 'Draft canonical field' }))
+    await waitFor(() => expect(draft).toHaveBeenCalledWith(['f1']))
+    expect(await screen.findByText('Canonical field page')).toBeInTheDocument()
+  })
+
+  it('offers no draft for a field the last scan no longer found', async () => {
+    vi.spyOn(intel, 'field').mockResolvedValue({ field: { ...DETAIL.fields[0], removed: true }, object: DETAIL.object, history: [],
+      lineage: { ...DETAIL.lineage, fieldId: 'f1', fieldName: 'customerId' } })
+    area('/intel/fields/f1')
+    expect(await screen.findByText('The last scan no longer found this field.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Draft canonical field' })).not.toBeInTheDocument()
   })
 })

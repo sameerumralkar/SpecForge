@@ -972,19 +972,4 @@ export function DraftObjectButton({ discoveredObjectId, name }: { discoveredObje
   )
 }
 
-/** Drafts a canonical field from chosen discovered fields, then opens it. */
-export function DraftFieldButton({ fieldIds, label }: { fieldIds: string[]; label: string }) {
-  const navigate = useNavigate()
-  const access = useAccess()
-  const draft = useMutation({
-    mutationFn: () => registry.fieldFromDiscovered(fieldIds),
-    onSuccess: (r) => navigate(`/intel/registry/fields/${r.detail.summary.id}`, { state: { notes: r.notes } }),
-  })
-  if (!access.can('CANONICAL_EDIT')) return null
-  return (
-    <>
-      <Button size="small" disabled={draft.isPending || fieldIds.length === 0} onClick={() => draft.mutate()}>{label}</Button>
-      {draft.error ? <ErrorSummary error={draft.error} /> : null}
-    </>
-  )
-}
+export { DraftFieldButton } from './DraftFieldButton'

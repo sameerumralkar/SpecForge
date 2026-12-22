@@ -9,6 +9,7 @@ import { intel, intelKeys, type FieldView, type ObjectFilter, type FieldFilter }
 import { lineageLink } from '../../api/lineage'
 import { ErrorSummary } from '../../components/ErrorSummary'
 import { IntelHeader } from './IntelLayout'
+import { DraftFieldButton } from './DraftFieldButton'
 import { Changes } from './ScansPage'
 import { DomainChip, LineageTrail, mono, shortCommit } from './parts'
 
@@ -400,7 +401,7 @@ export function DiscoveredFieldPage() {
   return (
     <>
       <IntelHeader title={f ? `${d!.object.name}.${f.name}` : 'Field'} subtitle={d ? `${d.object.repositoryName} · ${d.object.path}` : undefined}
-        actions={<Stack direction="row" spacing={2}>{f && <Link component={RouterLink} to={lineageLink('DISCOVERED_FIELD', f.id)}>Lineage</Link>}<Link component={RouterLink} to="/intel/fields">All fields</Link></Stack>} />
+        actions={<Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>{f && !f.removed && <DraftFieldButton fieldIds={[f.id]} label="Draft canonical field" variant="outlined" />}{f && <Link component={RouterLink} to={lineageLink('DISCOVERED_FIELD', f.id)}>Lineage</Link>}<Link component={RouterLink} to="/intel/fields">All fields</Link></Stack>} />
       <Box sx={{ p: 3 }}>
         <ErrorSummary error={detail.error} />
         {d && f && (
