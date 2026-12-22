@@ -73,7 +73,7 @@ class SemanticAnalysisApiTest {
         throw new AssertionError("scan did not finish");
     }
 
-    /** Waits until no analysis is queued or running (scans start one by themselves). */
+    /** Waits until no analysis is queued or running. */
     void awaitAnalysis() throws Exception {
         long until = System.currentTimeMillis() + 60_000;
         Thread.sleep(100);
@@ -153,12 +153,34 @@ class SemanticAnalysisApiTest {
     }
 
     @Test
+    void scansDontRunTheAnalysisButSayItIsOutOfDate() throws Exception {
+        analyse();
+        assertThat(call("GET", "/api/intel/analysis/status", null, 200).get("outOfDate").asBoolean()).isFalse();
+        int runs = call("GET", "/api/intel/analysis/runs", null, 200).size();
+        scanned("status-java", EXAMPLES.resolve("customer-service-java"));
+        // The scan changed the inventory, but started no analysis: the stored one is kept, and marked out of date.
+        Thread.sleep(300);
+        assertThat(call("GET", "/api/intel/analysis/runs", null, 200).size()).isEqualTo(runs);
+        JsonNode status = call("GET", "/api/intel/analysis/status", null, 200);
+        assertThat(status.get("outOfDate").asBoolean()).isTrue();
+        assertThat(status.get("scansSince").asInt()).isGreaterThanOrEqualTo(1);
+        assertThat(status.get("repositories").toString()).contains("status-java");
+        assertThat(status.get("runsAfterScans").asBoolean()).isFalse();
+        // Stored results are still served, without running anything.
+        call("GET", "/api/intel/analysis/duplicates", null, 200);
+        assertThat(call("GET", "/api/intel/analysis/runs", null, 200).size()).isEqualTo(runs);
+        // Running it brings it up to date.
+        analyse();
+        assertThat(call("GET", "/api/intel/analysis/status", null, 200).get("outOfDate").asBoolean()).isFalse();
+    }
+
+    @Test
     void rejectedMappingsStayAwayUntilTheSourceChanges() throws Exception {
         Path copy = Files.createTempDirectory("analysis-change");
         RepositoryScanApiTest.copyTree(EXAMPLES.resolve("customer-profile-api"), copy);
         scanned("java", EXAMPLES.resolve("customer-service-java"));
         String api = scanned("openapi", copy);
-        awaitAnalysis();
+        analyse();
         JsonNode pair = candidate("customerId", "custId", "OPEN");
         String id = pair.get("id").asString();
         call("POST", "/api/intel/analysis/field-candidates/" + id + "/decision", Map.of("decision", "REJECT", "comment", "CIF vs profile key"), 200);
@@ -172,7 +194,7 @@ class SemanticAnalysisApiTest {
         Path spec = copy.resolve("customer-profile.openapi.yaml");
         Files.writeString(spec, Files.readString(spec).replace("description: Customer number (CIF)", "description: The bank-wide customer number (CIF)"));
         awaitScan(call("POST", "/api/intel/repositories/" + api + "/scans", Map.of("type", "INCREMENTAL"), 202).get("id").asString());
-        awaitAnalysis();
+        analyse();
         JsonNode d = call("GET", "/api/intel/analysis/field-candidates/" + id, null, 200);
         assertThat(d.at("/candidate/status").asString()).isEqualTo("OPEN");
         assertThat(d.at("/candidate/statusNote").asString()).contains("source changed since it was rejected");

@@ -31,6 +31,8 @@ public class IntelProperties {
     private long uploadMaxBytes = 500L * 1024 * 1024;
     private int scanThreads = 1;
     private int gitTimeoutSeconds = 300;
+    /** Run the semantic analysis after each scan that changed the inventory. Off: it runs only when someone asks (Run analysis). */
+    private boolean analyseAfterScan = false;
     /** Folders never read: build output, dependencies, version control. */
     private List<String> defaultExcludes = new ArrayList<>(List.of(".git/", "node_modules/", "target/", "build/", "dist/", "out/",
             ".gradle/", ".idea/", ".vscode/", "vendor/", "bin/", "obj/", ".mvn/", "src/test/", "__tests__/"));
@@ -74,6 +76,8 @@ public class IntelProperties {
     public int getScanThreads() { return scanThreads; }
     public void setScanThreads(int scanThreads) { this.scanThreads = scanThreads; }
     public int getGitTimeoutSeconds() { return gitTimeoutSeconds; }
+    public boolean isAnalyseAfterScan() { return analyseAfterScan; }
+    public void setAnalyseAfterScan(boolean analyseAfterScan) { this.analyseAfterScan = analyseAfterScan; }
     public void setGitTimeoutSeconds(int gitTimeoutSeconds) { this.gitTimeoutSeconds = gitTimeoutSeconds; }
     public List<String> getDefaultExcludes() { return defaultExcludes; }
     public void setDefaultExcludes(List<String> defaultExcludes) { this.defaultExcludes = defaultExcludes; }

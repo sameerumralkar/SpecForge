@@ -1212,8 +1212,16 @@ scan can be repeated safely.
 
 ### Semantic analysis
 
-After each scan that changed the inventory, SpecForge compares the discovered fields and objects, in the background.
-**Run analysis** starts it by hand. It needs nothing but the database: no source, schema or field leaves the server.
+The analysis compares the discovered fields and objects, in the background, when someone with **Review
+standardization** chooses **Run analysis**. Its results are stored: Field similarity, Object similarity, Duplicate
+candidates and the workbench show the last analysis, and opening them never runs it again. It needs nothing but the
+database: no source, schema or field leaves the server.
+
+- Each of those pages says when the analysis last ran and what it found.
+- After a scan that changed what was found, they also say which repositories have changed since, and that the results
+  don't include those changes until the analysis runs again.
+- To have it run after every scan that changes something, an administrator sets
+  `specforge.intel.analyse-after-scan: true`.
 
 **Field similarity** lists pairs of fields that may mean the same thing. Each is scored on several factors, each
 shown with its reason under **Evidence**: the name (with abbreviations written out, so `custId`, `customerId` and

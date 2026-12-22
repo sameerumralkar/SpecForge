@@ -14,6 +14,8 @@ public interface RepositoryScans extends JpaRepository<RepositoryScan, UUID> {
 
     List<RepositoryScan> findByStatusIn(List<CodeRepository.Status> statuses);
 
+    List<RepositoryScan> findByFinishedAtAfterAndStatusIn(java.time.Instant after, List<CodeRepository.Status> statuses);
+
     boolean existsByRepositoryIdAndStatusIn(UUID repositoryId, List<CodeRepository.Status> statuses);
 
     long countByStatus(CodeRepository.Status status);

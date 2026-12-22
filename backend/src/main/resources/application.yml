@@ -58,6 +58,9 @@ specforge:
     upload-max-bytes: 524288000
     # Scans at a time; each runs on a low-priority thread.
     scan-threads: 1
+    # Run the semantic analysis after each scan that changed the inventory. Off: the stored analysis is shown until
+    # someone chooses Run analysis, and its pages say which scans it hasn't seen yet.
+    analyse-after-scan: false
     # Tokens for private Git repositories, by name; give the token from the environment, never here in plain text:
     # git-credentials:
     #   bitbucket:

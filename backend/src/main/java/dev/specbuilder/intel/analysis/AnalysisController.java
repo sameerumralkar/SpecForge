@@ -31,6 +31,12 @@ public class AnalysisController {
         return ResponseEntity.accepted().body(analysis.request(access.username()));
     }
 
+    /** The stored analysis, and whether scans since have changed what it compared. Doesn't run anything. */
+    @GetMapping("/status")
+    public AnalysisService.Status status() {
+        return analysis.status();
+    }
+
     @GetMapping("/runs")
     public List<AnalysisRun> runs() {
         return review.runs();

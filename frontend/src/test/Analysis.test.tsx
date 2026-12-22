@@ -57,13 +57,15 @@ const area = (path: string) => renderWithProviders(
     </Route>
   </Routes>, [], path)
 
+const RUN = { id: 'run1', status: 'SUCCEEDED' as const, requestedBy: 'admin', requestedAt: '2026-12-15T10:00:00Z',
+  startedAt: '2026-12-15T10:00:00Z', finishedAt: '2026-12-15T10:00:01Z', fieldsCompared: 71, pairsEvaluated: 373, fieldCandidates: 149,
+  objectCandidates: 20, resurfaced: 0, message: '71 fields compared in 373 pairs' }
+
 describe('Semantic analysis and review', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     vi.spyOn(intel, 'repositories').mockResolvedValue([])
-    vi.spyOn(analysis, 'runs').mockResolvedValue([{ id: 'run1', status: 'SUCCEEDED', requestedBy: 'admin', requestedAt: '2026-12-15T10:00:00Z',
-      startedAt: '2026-12-15T10:00:00Z', finishedAt: '2026-12-15T10:00:01Z', fieldsCompared: 71, pairsEvaluated: 373, fieldCandidates: 149,
-      objectCandidates: 20, resurfaced: 0, message: '71 fields compared in 373 pairs' }])
+    vi.spyOn(analysis, 'status').mockResolvedValue({ latest: RUN, lastSucceeded: RUN, outOfDate: false, scansSince: 0, repositories: [], runsAfterScans: false })
   })
 
   it('lists field candidates to review, filters in the address, and runs the analysis', async () => {
@@ -79,6 +81,18 @@ describe('Semantic analysis and review', () => {
     await user.click(screen.getByRole('button', { name: 'Run analysis' }))
     expect(run).toHaveBeenCalled()
     expect(screen.getByRole('navigation', { name: 'Discover' })).toHaveTextContent('Review workbench')
+  })
+
+  it('shows the stored duplicates without running the analysis, and says when scans since have changed things', async () => {
+    vi.spyOn(analysis, 'status').mockResolvedValue({ latest: RUN, lastSucceeded: RUN, outOfDate: true, scansSince: 2,
+      repositories: ['customer-service-java', 'crm-schemas'], runsAfterScans: false })
+    const run = vi.spyOn(analysis, 'run')
+    const groups = vi.spyOn(analysis, 'duplicates').mockResolvedValue([])
+    area('/intel/analysis/duplicates')
+    expect(await screen.findByText(/Last analysed .*71 fields compared/)).toBeInTheDocument()
+    expect(await screen.findByText(/2 scans since then changed what was found \(customer-service-java, crm-schemas\)/)).toBeInTheDocument()
+    await waitFor(() => expect(groups).toHaveBeenCalled())
+    expect(run).not.toHaveBeenCalled()
   })
 
   it('shows the evidence for a candidate, flags changed evidence, and records a rejection with a comment', async () => {

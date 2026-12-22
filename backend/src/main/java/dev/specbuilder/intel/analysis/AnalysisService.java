@@ -48,10 +48,15 @@ public class AnalysisService {
     private final TaskExecutor executor;
     private final IntelProperties properties;
     private final List<SemanticAdvisor> advisors;
+    private final dev.specbuilder.intel.repo.RepositoryScans scans;
+    private final dev.specbuilder.intel.repo.CodeRepositories repositories;
 
     public AnalysisService(DiscoveredObjects objects, DiscoveredFields fields, DiscoveredRelationships relationships, AnalysisRuns runs,
                            AnalysisStore store, @Qualifier("analysisExecutor") TaskExecutor executor, IntelProperties properties,
-                           List<SemanticAdvisor> advisors) {
+                           List<SemanticAdvisor> advisors, dev.specbuilder.intel.repo.RepositoryScans scans,
+                           dev.specbuilder.intel.repo.CodeRepositories repositories) {
+        this.scans = scans;
+        this.repositories = repositories;
         this.objects = objects;
         this.fields = fields;
         this.relationships = relationships;
@@ -80,6 +85,31 @@ public class AnalysisService {
             }
         });
         return run;
+    }
+
+    /**
+     * The stored analysis and whether it is out of date: the latest run, the last one that succeeded, and the scans that
+     * changed the inventory since that one started (which it may not have seen). Nothing is run.
+     */
+    public record Status(AnalysisRun latest, AnalysisRun lastSucceeded, boolean outOfDate, int scansSince, List<String> repositories,
+                         boolean runsAfterScans) {
+    }
+
+    @Transactional(readOnly = true)
+    public Status status() {
+        List<AnalysisRun> recent = runs.findTop50ByOrderByRequestedAtDesc();
+        AnalysisRun latest = recent.isEmpty() ? null : recent.getFirst();
+        AnalysisRun succeeded = recent.stream().filter(r -> r.getStatus() == AnalysisRun.Status.SUCCEEDED).findFirst().orElse(null);
+        Instant since = succeeded == null || succeeded.getStartedAt() == null ? Instant.EPOCH : succeeded.getStartedAt();
+        List<dev.specbuilder.intel.repo.RepositoryScan> changed = scans.findByFinishedAtAfterAndStatusIn(since,
+                        List.of(dev.specbuilder.intel.repo.CodeRepository.Status.SUCCEEDED, dev.specbuilder.intel.repo.CodeRepository.Status.PARTIAL))
+                .stream().filter(s -> s.getObjectsAdded() + s.getObjectsChanged() + s.getObjectsRemoved() + s.getFieldsAdded()
+                        + s.getFieldsChanged() + s.getFieldsRemoved() > 0).toList();
+        Set<UUID> repoIds = new LinkedHashSet<>();
+        changed.forEach(s -> repoIds.add(s.getRepositoryId()));
+        List<String> names = repoIds.stream().map(id -> repositories.findById(id).map(dev.specbuilder.intel.repo.CodeRepository::getName).orElse(null))
+                .filter(Objects::nonNull).sorted().toList();
+        return new Status(latest, succeeded, !changed.isEmpty(), changed.size(), names, properties.isAnalyseAfterScan());
     }
 
     @EventListener(ApplicationReadyEvent.class)

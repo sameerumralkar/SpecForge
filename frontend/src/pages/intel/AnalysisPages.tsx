@@ -64,27 +64,43 @@ function ObjectRef({ side }: { side: ObjectSide }) {
   )
 }
 
-/** The latest run, and a button to start one; polls while one is running. */
+/**
+ * The stored analysis: when it last ran, and whether scans since have changed what it compared. It runs only when
+ * someone chooses Run analysis (or after scans, if the server is set to); opening a page never starts it.
+ */
 function AnalysisBar() {
   const client = useQueryClient()
   const can = useAccess().can('STANDARDS_REVIEW')
-  const runs = useQuery({
-    queryKey: analysisKeys.runs, queryFn: analysis.runs,
-    refetchInterval: (q) => (q.state.data?.some((r) => r.status === 'QUEUED' || r.status === 'RUNNING') ? 1500 : false),
+  const status = useQuery({
+    queryKey: analysisKeys.status, queryFn: analysis.status,
+    refetchInterval: (q) => (q.state.data?.latest?.status === 'QUEUED' || q.state.data?.latest?.status === 'RUNNING' ? 1500 : false),
   })
-  const latest = runs.data?.[0]
+  const latest = status.data?.latest ?? undefined
+  const shown = latest?.status === 'FAILED' ? latest : (status.data?.lastSucceeded ?? latest)
   const busy = latest?.status === 'QUEUED' || latest?.status === 'RUNNING'
+  const stale = !busy && status.data?.outOfDate && !!status.data.lastSucceeded
   const wasBusy = useRef(false)
   useEffect(() => {
     if (wasBusy.current && !busy) client.invalidateQueries({ queryKey: analysisKeys.all })
     wasBusy.current = busy
   }, [busy, client])
-  const run = useMutation({ mutationFn: analysis.run, onSuccess: () => client.invalidateQueries({ queryKey: analysisKeys.runs }) })
+  const run = useMutation({ mutationFn: analysis.run, onSuccess: () => client.invalidateQueries({ queryKey: analysisKeys.status }) })
+  const repos = status.data?.repositories ?? []
   return (
     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-      <Typography variant="body2" color={latest?.status === 'FAILED' ? 'error' : 'text.secondary'} sx={{ maxWidth: 480 }} aria-live="polite">
-        {!latest ? 'Not analysed yet.' : busy ? 'Analysing…' : `Last analysed ${when(latest.finishedAt)}: ${latest.message ?? ''}`}
-      </Typography>
+      <Stack sx={{ maxWidth: 520 }} aria-live="polite">
+        <Typography variant="body2" color={shown?.status === 'FAILED' ? 'error' : 'text.secondary'}>
+          {busy ? 'Analysing…' : !shown ? 'Not analysed yet: choose Run analysis to compare what the scans found.'
+            : `${shown.status === 'FAILED' ? 'The last analysis failed' : 'Last analysed'} ${when(shown.finishedAt)}: ${shown.message ?? ''}`}
+        </Typography>
+        {stale && (
+          <Typography variant="body2" sx={{ color: 'warning.dark' }}>
+            {status.data!.scansSince} scan{status.data!.scansSince === 1 ? '' : 's'} since then changed what was found
+            {repos.length ? ` (${repos.slice(0, 3).join(', ')}${repos.length > 3 ? ` and ${repos.length - 3} more` : ''})` : ''}.
+            {' '}These results don't include {status.data!.scansSince === 1 ? 'it' : 'them'} until the analysis runs again.
+          </Typography>
+        )}
+      </Stack>
       {busy && <CircularProgress size={18} />}
       {can && (
         <Button variant="outlined" startIcon={<PlayArrowIcon />} disabled={busy || run.isPending} onClick={() => run.mutate()}>Run analysis</Button>
@@ -439,7 +455,9 @@ export function DuplicatesPage() {
   const client = useQueryClient()
   const can = useAccess().can('STANDARDS_REVIEW')
   const [f, set] = useFilters({ repositoryId: '', crossRepository: false })
-  const groups = useQuery({ queryKey: analysisKeys.duplicates(f.repositoryId || undefined), queryFn: () => analysis.duplicates(f.repositoryId || undefined) })
+  // Stored results: kept between visits; refreshed when an analysis or a review decision changes them.
+  const groups = useQuery({ queryKey: analysisKeys.duplicates(f.repositoryId || undefined), queryFn: () => analysis.duplicates(f.repositoryId || undefined),
+    staleTime: 5 * 60_000 })
   const [selected, setSelected] = useState<Record<string, string[]>>({})
   const merge = useMutation({
     mutationFn: ({ ids }: { key: string; ids: string[] }) => analysis.merge(ids),

@@ -42,8 +42,8 @@ cd frontend && npm install && npm run dev  # UI on http://localhost:5173 (calls 
 Tests:
 
 ```bash
-cd backend && mvn test        # 276 tests; see the notes below
-cd frontend && npm test       # 185 component and unit tests (Vitest + Testing Library)
+cd backend && mvn test        # 277 tests; see the notes below
+cd frontend && npm test       # 186 component and unit tests (Vitest + Testing Library)
 ```
 
 - The PostgreSQL tests need Docker, and are skipped without it.

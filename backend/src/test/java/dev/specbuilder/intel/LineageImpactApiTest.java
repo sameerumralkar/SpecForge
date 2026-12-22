@@ -267,7 +267,9 @@ class LineageImpactApiTest {
         throw new AssertionError("scan did not finish");
     }
 
+    /** Runs the analysis (scans don't start it) and waits for it. */
     void awaitAnalysis() throws Exception {
+        call("POST", "/api/intel/analysis/runs", null, 202);
         long until = System.currentTimeMillis() + 60_000;
         Thread.sleep(100);
         while (System.currentTimeMillis() < until) {

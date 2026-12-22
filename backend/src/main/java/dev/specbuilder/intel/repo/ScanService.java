@@ -28,7 +28,9 @@ import java.util.*;
  * Scans repositories, in the background. A scan prepares the files (the folder, or a clone of the Git branch), reads
  * every file that isn't excluded, detects its technologies, has the scanners for them extract objects, fields and
  * relationships, and brings the discovered inventory in line ({@link InventoryReconciler}); then links names to objects
- * ({@link InventoryResolver}). A full scan reads every file; an incremental scan only files whose content changed.
+ * ({@link InventoryResolver}). A full scan reads every file; an incremental scan only files whose content changed. The semantic
+ * analysis isn't run by a scan (unless {@code specforge.intel.analyse-after-scan} is set): its stored results stay until someone
+ * runs it, and {@link dev.specbuilder.intel.analysis.AnalysisService#status()} says which scans it hasn't seen.
  * Files of technologies without a scanner are counted and reported, never silently passed over. A scan can be
  * cancelled; one runs per repository at a time.
  */
@@ -229,8 +231,9 @@ public class ScanService {
         }
         InventoryReconciler.Counts c = tally.counts;
         boolean changed = c.objectsAdded + c.objectsChanged + c.objectsRemoved + c.fieldsAdded + c.fieldsChanged + c.fieldsRemoved > 0;
-        if (analysis != null && changed && (status == CodeRepository.Status.SUCCEEDED || status == CodeRepository.Status.PARTIAL)) {
-            analysis.request("scan of " + repo.getName());
+        if (changed && (status == CodeRepository.Status.SUCCEEDED || status == CodeRepository.Status.PARTIAL)) {
+            if (analysis != null && properties.isAnalyseAfterScan()) analysis.request("scan of " + repo.getName());
+            else log.info("Scan {}: the inventory changed; the stored analysis is kept until someone runs it again (Run analysis)", scanId);
         }
     }
 

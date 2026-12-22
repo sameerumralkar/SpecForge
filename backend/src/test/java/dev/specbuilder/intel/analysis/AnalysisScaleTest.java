@@ -22,7 +22,7 @@ class AnalysisScaleTest {
 
     @Test
     void aNameSharedByManyObjectsKeepsEachFieldsStrongestMatches() {
-        AnalysisService service = new AnalysisService(null, null, null, null, null, null, new IntelProperties(), List.of());
+        AnalysisService service = new AnalysisService(null, null, null, null, null, null, new IntelProperties(), List.of(), null, null);
         UUID repo = UUID.randomUUID();
         List<FieldProfile> profiles = new ArrayList<>();
         for (int i = 0; i < 1500; i++) profiles.add(qty(i, repo));
@@ -51,7 +51,7 @@ class AnalysisScaleTest {
 
     @Test
     void fieldsWithFewMatchesKeepThemAll() {
-        AnalysisService service = new AnalysisService(null, null, null, null, null, null, new IntelProperties(), List.of());
+        AnalysisService service = new AnalysisService(null, null, null, null, null, null, new IntelProperties(), List.of(), null, null);
         List<FieldProfile> profiles = new ArrayList<>();
         for (int i = 0; i < 10; i++) profiles.add(qty(i, UUID.randomUUID()));
         AnalysisService.Result r = service.analyse(profiles, Map.of());

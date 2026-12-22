@@ -24,6 +24,17 @@ export interface AnalysisRun {
   message: string | null
 }
 
+/** The stored analysis, and whether scans since have changed what it compared (nothing is run to find out). */
+export interface AnalysisStatus {
+  latest: AnalysisRun | null
+  lastSucceeded: AnalysisRun | null
+  outOfDate: boolean
+  scansSince: number
+  repositories: string[]
+  /** The server runs it after each scan that changed the inventory (specforge.intel.analyse-after-scan). */
+  runsAfterScans: boolean
+}
+
 export interface FieldSide {
   fieldId: string
   name: string
@@ -174,6 +185,7 @@ const base = '/api/intel/analysis'
 export const analysis = {
   run: () => request<AnalysisRun>('POST', `${base}/runs`),
   runs: () => request<AnalysisRun[]>('GET', `${base}/runs`),
+  status: () => request<AnalysisStatus>('GET', `${base}/status`),
   fieldCandidates: (f: CandidateFilter) => request<Page<FieldCandidateRow>>('GET', `${base}/field-candidates${query(f)}`),
   fieldCandidate: (id: string) => request<FieldCandidateDetail>('GET', `${base}/field-candidates/${id}`),
   decideField: (id: string, decision: Decision, comment?: string) =>
@@ -190,6 +202,7 @@ export const analysis = {
 export const analysisKeys = {
   all: ['intel', 'analysis'] as const,
   runs: ['intel', 'analysis', 'runs'] as const,
+  status: ['intel', 'analysis', 'status'] as const,
   fieldCandidates: (f: CandidateFilter) => ['intel', 'analysis', 'field-candidates', f] as const,
   fieldCandidate: (id: string) => ['intel', 'analysis', 'field-candidate', id] as const,
   objectCandidates: (f: CandidateFilter) => ['intel', 'analysis', 'object-candidates', f] as const,
